@@ -17,8 +17,16 @@ from . import groups
 from .agent import Turn, chat
 from .auth import Credentials, cookie, login, personal, register, revoke
 from .cart import cart, release, status
-from .catalog import cities
-from .db import create, engine, finish_turn, owner_of, reserve_turn, transact
+from .catalog import cities, restaurants
+from .db import (
+    create,
+    email_of,
+    engine,
+    finish_turn,
+    owner_of,
+    reserve_turn,
+    transact,
+)
 from .events import listen, stream, tick
 from .mcp_server import actor, http, server, tools
 from .policy import normalize
@@ -186,7 +194,11 @@ def snapshot(s):
 
 
 def full_state(token):
-    return dict(transact(token, snapshot, False), group=groups.current(token))
+    return dict(
+        transact(token, snapshot, False),
+        group=groups.current(token),
+        email=email_of(token),
+    )
 
 
 @app.get("/api/state")
@@ -285,6 +297,7 @@ def search(
     cuisine: str = "",
     max_price: int = 999999,
     min_rating: float = 0,
+    min_dish_rating: float = 0,
     max_eta_minutes: int = 999,
     spice_min: int = 0,
     spice_max: int = 5,
@@ -293,6 +306,16 @@ def search(
     limit: int = 12,
 ):
     return validated_command("search_restaurants", locals())
+
+
+@app.get("/api/kitchens")
+def kitchens():
+    """Every kitchen in the caller's city, nearest first."""
+    city = transact(actor.get(), lambda s: s["profile"]["city"], False)
+    rows = [r for r in restaurants.values() if r["city"] == city]
+    rows.sort(key=lambda r: (not r["is_open"], r["distance_km"]))
+    fields = "id", "name", "cuisine", "rating", "distance_km", "is_open", "open_hours"
+    return {"kitchens": [{k: r[k] for k in fields} for r in rows]}
 
 
 @app.get("/api/restaurants/{restaurant_id}/menu")
@@ -325,6 +348,16 @@ def place(request: Request, payload: dict):
     return command("place_order", payload, request)
 
 
+@app.get("/api/orders")
+def history():
+    """The caller's latest orders, newest first."""
+
+    def recent(s):
+        return [status(o) for o in reversed(s["orders"].values())][:20]
+
+    return {"orders": transact(actor.get(), recent, False)}
+
+
 @app.get("/api/orders/{order_id}")
 def tracking(order_id: str):
     return validated_command(
@@ -355,11 +388,17 @@ def validated_command(name, payload):
 
 if Path("web/out").is_dir():
     app.mount("/_next", StaticFiles(directory="web/out/_next"))
+    if Path("web/out/photos").is_dir():
+        app.mount("/photos", StaticFiles(directory="web/out/photos"))
     from fastapi.responses import FileResponse
 
     @app.get("/")
     def home():
         return FileResponse("web/out/index.html")
+
+    @app.get("/order/")
+    def ordering():
+        return FileResponse("web/out/order/index.html")
 
     @app.get("/evals/")
     def report():

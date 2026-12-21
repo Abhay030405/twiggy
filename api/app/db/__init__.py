@@ -262,6 +262,13 @@ def owner_of(token):
         return authenticate(conn, token)
 
 
+def email_of(token):
+    """The signed-in member's own email, or None for a guest."""
+    with engine.connect() as conn:
+        owner = authenticate(conn, token)
+        return conn.scalar(select(members.c.email).where(members.c.owner == owner))
+
+
 def load(conn, owner, lock):
     query = select(accounts).where(accounts.c.key == owner)
     account = conn.execute(query.with_for_update() if lock else query).first()

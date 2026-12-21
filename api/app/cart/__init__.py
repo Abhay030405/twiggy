@@ -93,7 +93,7 @@ def run(s, tool, a):
         return dict(r, dishes=items)
     if tool == "search_restaurants":
         matches = []
-        hidden = 0
+        hidden = personal = 0
         for d in dishes.values():
             r = restaurants[d["restaurant_id"]]
             if r["city"] != p["city"] or (
@@ -108,6 +108,7 @@ def run(s, tool, a):
             if (
                 a.cuisine.lower() not in r["cuisine"].lower()
                 or r["rating"] < a.min_rating
+                or d["rating"] < a.min_dish_rating
             ):
                 continue
             if (
@@ -119,6 +120,8 @@ def run(s, tool, a):
                 continue
             if violations(p, d, r) or violations(dict(p, diet=a.diet), d, r):
                 hidden += 1
+                saved = dict(p, request_diet="nonveg")
+                personal += r["is_open"] and bool(violations(saved, d, r))
                 continue
             matches.append(dict(d, distance_km=r["distance_km"], is_open=True))
         matches.sort(
@@ -128,6 +131,7 @@ def run(s, tool, a):
         return dict(
             dishes=selected,
             hidden=hidden,
+            hidden_by_profile=personal,
             count=len(matches),
             restaurants=[
                 restaurants[k]

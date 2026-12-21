@@ -12,6 +12,7 @@ from ..catalog import dishes, restaurants
 from ..db import transact
 from ..policy import ALIASES, normalize
 from .provider import interpret
+from .table import respond
 
 
 class Turn(BaseModel):
@@ -20,6 +21,10 @@ class Turn(BaseModel):
         default_factory=lambda: uuid.uuid4().hex, max_length=80, min_length=1
     )
     confirmation_id: str | None = None
+    # The web app asks for suggestions to choose from. Without this flag Genie
+    # fills the cart and quotes it, which headless clients and evaluations use.
+    suggest: bool = False
+    focus: str | None = Field(default=None, max_length=16)
 
 
 NUMBERS = {
@@ -86,6 +91,32 @@ def tighten(s, excluded, limits):
     return p
 
 
+def named_dish(text):
+    """Find the longest catalog dish or known craving in the request."""
+    words = re.sub(r"biryanis\b", "biryani", text)
+    names = sorted({d["name"].lower() for d in dishes.values()}, key=len, reverse=True)
+    cravings = (
+        "chicken biryani",
+        "paneer biryani",
+        "egg fried rice",
+        "prawn curry",
+        "chinese",
+        "dessert",
+        "dosa",
+        "pizza",
+        "rice",
+        "biryani",
+        "paneer",
+        "chicken",
+        "chaat",
+        "idli",
+        "roll",
+        "salad",
+        "dal",
+    )
+    return next((n for n in [*names, *cravings] if n in words), "")
+
+
 async def chat(app, token, turn):
     text = turn.text.lower().strip().rstrip(".!")
     text = re.sub(
@@ -134,6 +165,22 @@ async def chat(app, token, turn):
             )
             return value
 
+        if turn.suggest:
+            return await respond(
+                call,
+                token,
+                text,
+                turn.focus,
+                reply,
+                dict(
+                    extract=extract,
+                    interpret=interpret,
+                    find=named_dish,
+                    number=number,
+                    count=COUNT,
+                    mild=MILD,
+                ),
+            )
         if text in {"yes", "haan", "haan ji", "confirm", "place it", "order kar do"}:
 
             def approve(s):
@@ -272,46 +319,7 @@ async def chat(app, token, turn):
                         "I can’t match that restaurant in your city. Which venue did you mean?",
                         "clarify",
                     )
-                words = re.sub(r"biryanis\b", "biryani", text)
-                query = venue or next(
-                    (
-                        n
-                        for n in sorted(
-                            {d["name"].lower() for d in dishes.values()},
-                            key=len,
-                            reverse=True,
-                        )
-                        if n in words
-                    ),
-                    "",
-                )
-                if not query:
-                    query = next(
-                        (
-                            w
-                            for w in (
-                                "chicken biryani",
-                                "paneer biryani",
-                                "egg fried rice",
-                                "prawn curry",
-                                "chinese",
-                                "dessert",
-                                "dosa",
-                                "pizza",
-                                "rice",
-                                "biryani",
-                                "paneer",
-                                "chicken",
-                                "chaat",
-                                "idli",
-                                "roll",
-                                "salad",
-                                "dal",
-                            )
-                            if w in words
-                        ),
-                        "",
-                    )
+                query = venue or named_dish(text)
                 if "meetha" in text:
                     query = "dessert"
                 if not query and inferred:

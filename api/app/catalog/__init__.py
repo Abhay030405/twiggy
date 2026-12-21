@@ -36,5 +36,8 @@ for d in dishes.values():
     if not 0 <= d["spice_level"] <= 5 or d["price"] <= 0:
         raise ValueError(d["id"])
     d.update(
-        restaurant=r["name"], cuisine=r["cuisine"], eta=d["prep_minutes"] + r["travel"]
+        restaurant=r["name"],
+        cuisine=r["cuisine"],
+        eta=d["prep_minutes"] + r["travel"],
+        distance_km=r["distance_km"],
     )

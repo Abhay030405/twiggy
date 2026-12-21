@@ -43,6 +43,7 @@ def search_restaurants(
     diet: Literal["nonveg", "veg", "jain", "eggetarian"] = "nonveg",
     max_price: int = 999999,
     min_rating: float = 0,
+    min_dish_rating: float = 0,
     max_eta_minutes: int = 999,
     spice_min: int = 0,
     spice_max: int = 5,
