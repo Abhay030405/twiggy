@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState, useRef } from "react";
+import { Group, type GroupState } from "../group/Group";
 
 type Dish = {
   id: string;
@@ -34,6 +35,7 @@ type State = {
     expires_at: number;
   };
   order: null | { status: string; order_id: string; total: number };
+  group: GroupState | null;
 };
 type Message = {
   user: string;
@@ -64,14 +66,17 @@ const errors: Record<string, string> = {
   CART_CHANGED: "Your cart changed. Review a fresh quote.",
   TOO_LATE: "Preparation has started. Cancellation is closed.",
   OVER_LIMIT: "This would exceed your requested limit.",
+  GROUP_LOCKED: "The host has locked this group order.",
+  DIFFERENT_CITY: "This group is ordering in another city.",
+  PREVIEW_EXPIRED: "This quote expired. Review a fresh one.",
 };
 
-async function api(path: string, body?: object) {
+async function api(path: string, body?: object, method = "POST") {
   const response = await fetch(
     "/api/" + path,
     body
       ? {
-          method: "POST",
+          method,
           headers: { "Content-Type": "application/json", "X-Twiggy": "web" },
           body: JSON.stringify(body),
         }
@@ -242,6 +247,11 @@ export default function Home() {
     if (!state) return;
     const stream = new EventSource("/api/events");
     stream.addEventListener("state", (e) => set(JSON.parse(e.data)));
+    // Signed out elsewhere: stop retrying and ask for a fresh session.
+    stream.addEventListener("signed-out", () => {
+      stream.close();
+      warn("You were signed out. Reload to start again.");
+    });
     return () => stream.close();
   }, [revision, !!state]);
   useEffect(() => {
@@ -271,6 +281,16 @@ export default function Home() {
       await api("tools/" + name, args);
     });
   }
+  function act(path: string, body: object = {}) {
+    return task(async () => {
+      await api(path, body);
+    });
+  }
+  function addToGroup(id: string) {
+    const mine = state?.group?.members.find((m) => m.you);
+    const now = mine?.lines.find((d) => d.id === id)?.quantity || 0;
+    act("groups/items", { dish_id: id, quantity: now + 1 });
+  }
   function send(text: string) {
     if (!text.trim()) return;
     task(async () => {
@@ -295,7 +315,12 @@ export default function Home() {
           </strong>
           <button
             onClick={() => {
-              edit(p);
+              edit({
+                city: p.city,
+                diet: p.diet,
+                allergens: p.allergens,
+                budget: p.budget,
+              });
               dialog.current?.showModal();
             }}
           >
@@ -418,6 +443,14 @@ export default function Home() {
                   >
                     Add +
                   </button>
+                  {state?.group?.status === "open" && (
+                    <button
+                      disabled={busy}
+                      onClick={() => addToGroup(d.id)}
+                    >
+                      + Group
+                    </button>
+                  )}
                 </div>
               </div>
             ))}
@@ -517,6 +550,7 @@ export default function Home() {
               )}
             </div>
           )}
+          <Group group={state?.group ?? null} busy={busy} act={act} />
           <footer>
             Simulated orders · Free delivery
             <br />
@@ -600,7 +634,8 @@ export default function Home() {
       <dialog ref={dialog}>
         <h2>Delivery preferences</h2>
         <p>
-          Changing your profile starts a new demo session with an empty bag.
+          Saving keeps your bag unless you change city. Exclusions you mention
+          to Genie are remembered here until you remove them.
         </p>
         <label>
           City
@@ -665,15 +700,12 @@ export default function Home() {
           disabled={busy || profile.budget <= 0}
           onClick={() =>
             task(async () => {
-              await api("session", profile);
-              log([]);
-              search("");
-              choose(choices[0]);
+              await api("profile", profile, "PATCH");
               dialog.current?.close();
             })
           }
         >
-          Start new session
+          Save preferences
         </button>
         <button onClick={() => dialog.current?.close()}>Close</button>
       </dialog>
