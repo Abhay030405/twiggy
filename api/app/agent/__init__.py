@@ -1,0 +1,145 @@
+import json
+import re
+import time
+import uuid
+import httpx
+from fastapi import HTTPException
+from pydantic import BaseModel,Field
+
+from ..db import transact
+from ..policy import normalize, ALIASES
+from ..catalog import dishes,restaurants
+
+
+class Turn(BaseModel):
+    text: str = Field(min_length=1,max_length=500)
+    turn_id: str = Field(default_factory=lambda:uuid.uuid4().hex,max_length=80)
+    confirmation_id: str | None = None
+
+
+def extract(text):
+    constraints = {}
+    exclusions = []
+    for value in [w for words in ALIASES.values() for w in words.split()] + ["nuts","seafood","tree nuts"]:
+        if re.search(rf"\b(?:(?:without|no|allergic to|avoid|bina) {value}\b|{value}[ -](?:free|allergy))",text):
+            exclusions.extend(normalize([value]))
+    if re.search(r"\b(jain|bina pyaaz lahsun)\b",text):
+        constraints["request_diet"]="jain"
+    elif re.search(r"\b(veg|vegetarian)\b",text):
+        constraints["request_diet"]="veg"
+    if m:=re.search(r"(under|below|within|max|up to) (?:rs\.?|₹)?\s*(\d+)(?!\d| min)",text):
+        constraints["cap"]=int(m[2])-int(m[1] in ("under","below"))
+    if m:=re.search(r"(\d+) min",text):
+        constraints["max_eta"]=int(m[1])
+    if re.search(r"\b(spicy|teekha)\b",text) and "kam teekha" not in text:
+        constraints["min_spice"]=4
+    return exclusions,constraints
+
+
+def tighten(s,excluded,limits):
+    p=s["profile"]
+    p["allergens"]=sorted(set(p["allergens"]+excluded))
+    for k,v in limits.items():
+        if k=="request_diet":
+            if p.get(k)!="jain":
+                p[k]=v
+        else:
+            op=max if k=="min_spice" else min
+            p[k]=op(p.get(k,v),v)
+    s["quote"]=None
+    return p
+
+
+async def chat(app,token,turn):
+    text=turn.text.lower().strip().rstrip(".!")
+    trace=[]
+    def reply(message,action="answer",**extra):
+        return dict(message=message,action=action,trace=trace,**extra)
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+            base_url="http://twiggy.internal",headers={"Authorization":"Bearer "+token,
+            "Accept":"application/json, text/event-stream"}) as client:
+        async def call(name,**args):
+            start=time.monotonic()
+            response=await client.post("/mcp",json={"jsonrpc":"2.0","id":len(trace)+1,
+                "method":"tools/call","params":{"name":name,"arguments":args}})
+            res=response.json().get("result",{})
+            if res.get("isError") or not res.get("content"):
+                raise HTTPException(502,"Tool failed: "+name)
+            value=res.get("structuredContent") or json.loads(res["content"][0]["text"])
+            trace.append(dict(tool=name,ms=round((time.monotonic()-start)*1000),
+                              outcome=value.get("code",value.get("count","ok"))))
+            return value
+
+        if text in {"yes","haan","haan ji","confirm","place it","order kar do"}:
+            def approve(s):
+                q=s["quote"]
+                if not q or q["expires_at"]<=time.time() or (turn.confirmation_id and q["confirmation_id"]!=turn.confirmation_id):
+                    return None
+                if q["requires_high_value_ack"] and ("first_yes" not in q or q["first_yes"]==turn.turn_id):
+                    q["first_yes"]=turn.turn_id
+                    return q["total"]
+                return q["confirmation_id"]
+            result=transact(token,approve)
+            if not result:
+                return reply("Please review a fresh quote first.","clarify")
+            if isinstance(result,int):
+                return reply(f"That’s ₹{result:,}. Please confirm this amount a second time.","again")
+            order=await call("place_order",confirmation_id=result,acknowledge_high_value=True)
+            if "code" in order:
+                return reply(order["code"],"blocked")
+            return reply(f"Order placed! Estimated arrival in {order['eta']} minutes.","placed",order=order)
+        if text in {"no","nahi","mat","stop"}:
+            transact(token,lambda s:s.update(quote=None))
+            return reply("I’ve stopped checkout. Your cart is unchanged.")
+        if text in {"track","track order","where is my order"}:
+            order=await call("track_order")
+            return reply(order.get("status","No active order."))
+        if text in {"preview","checkout","check out"}:
+            result=await call("preview_order")
+        else:
+            excluded,limits=extract(text)
+            profile=transact(token,lambda s:tighten(s,excluded,limits))
+            if ("allerg" in text or "without " in text) and not excluded:
+                return reply("Which ingredient should I exclude? Please check missing allergen data with the kitchen.","clarify")
+            if re.search(r"\b(make it|ek aur|swap it)\b",text):
+                current=await call("view_cart")
+                if len(current["lines"])!=1 or "swap" in text:
+                    return reply("Which dish would you like to change?","clarify")
+                line=current["lines"][0]
+                match=re.search(r"\d+",text)
+                qty=int(match[0]) if match else line["quantity"]+1 if "ek aur" in text else 2
+                if not 1<=qty<=20:
+                    return reply("Please choose a quantity between 1 and 20.","clarify")
+                result=await call("update_cart_item",dish_id=line["id"],quantity=qty)
+            else:
+                names={r["name"].lower() for r in restaurants.values() if r["city"]==profile["city"]}
+                venue=next((n for n in names if re.search(r"\b"+re.escape(n)+r"\b",text)),None)
+                if "from " in text and not venue:
+                    return reply("I can’t match that restaurant in your city. Which venue did you mean?","clarify")
+                words=re.sub(r"biryanis\b","biryani",text)
+                query=venue or next((n for n in sorted({d["name"].lower() for d in dishes.values()},key=len,reverse=True) if n in words),"")
+                if not query:
+                    query=next((w for w in ("chicken biryani","paneer biryani","egg fried rice","prawn curry","chinese","dessert","dosa","pizza","rice","biryani","paneer","chicken","chaat","idli","roll","salad","dal") if w in words),"")
+                if "meetha" in text:
+                    query="dessert"
+                if not query and not re.search(r"\b(lunch|dinner|breakfast|jain|veg|vegetarian|food|spicy|teekha)\b",text):
+                    return reply("What sounds good — dosa, biryani or something sweet?","clarify")
+                qty=2 if "for two" in text else 1
+                if m:=re.search(r"\b(\d+) (?:paneer|chicken|dosa|biryani|egg|rice)",text):
+                    qty=int(m[1])
+                if not 1<=qty<=20:
+                    return reply("How many portions, between 1 and 20?","clarify")
+                found=await call("search_restaurants",query=query,max_price=profile.get("cap",999999)//qty,
+                                 spice_max=2 if re.search("light|halka|kam teekha",text) else 5,
+                                 sort_by="price" if "sasta" in text else "eta" if "jaldi" in text else "rating")
+                if not found["dishes"]:
+                    other=await call("search_restaurants",limit=1)
+                    suggestion=" Try "+other["dishes"][0]["name"]+" instead?" if other["dishes"] else ""
+                    return reply("Nothing matches your request and current restrictions here."+suggestion,"no_match")
+                result=await call("add_to_cart",dish_id=found["dishes"][0]["id"],quantity=qty)
+            if "code" not in result:
+                result=await call("preview_order")
+        if "code" in result:
+            return reply(result["code"].replace("_"," ").capitalize(),"blocked")
+        return reply(f"Your cart comes to ₹{result['total']:,}. Review the items and confirm to order.","preview",quote=result)

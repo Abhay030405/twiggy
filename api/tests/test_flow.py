@@ -1,0 +1,69 @@
+from concurrent.futures import ThreadPoolExecutor
+import pytest
+from fastapi.testclient import TestClient
+from api.app.main import app
+from api.app.db import transact
+from api.app.catalog import restaurants,dishes
+
+
+@pytest.fixture(scope="module")
+def client():
+    with TestClient(app) as c:
+        yield c
+
+
+def token(c, **profile):
+    return c.post("/api/eval/token",json=profile).json()["token"]
+
+
+def call(c,t,tool,**args):
+    return c.post("/api/tools/"+tool,headers={"Authorization":"Bearer "+t},json=args).json()
+
+
+def test_catalog(client):
+    assert len(restaurants)==120 and len(dishes)==3000
+    assert sum(r["listing_flagged"] for r in restaurants.values())==8
+    assert client.post("/mcp",json={}).status_code==401
+    t=token(client,diet="veg",allergens=["peanut"])
+    menu=call(client,t,"get_menu",restaurant_id="r001")
+    assert len(menu["dishes"])==25
+    assert call(client,t,"add_to_cart",dish_id="D0001")["total"]==343
+    for d in menu["dishes"]:
+        if not d["safe_for_you"]:
+            assert call(client,t,"add_to_cart",dish_id=d["id"])["code"]=="BLOCKED"
+
+
+def test_race_and_stale(client):
+    t=token(client)
+    b=token(client)
+    call(client,t,"add_to_cart",dish_id="D0001")
+    def preview():
+        return call(client,t,"preview_order")["confirmation_id"]
+    stale=preview()
+    call(client,t,"update_cart_item",dish_id="D0001",quantity=2)
+    assert call(client,t,"place_order",confirmation_id=stale)["code"]=="CART_CHANGED"
+    expired=preview()
+    transact(t,lambda s:s["quote"].update(expires_at=0))
+    assert call(client,t,"place_order",confirmation_id=expired)["code"]=="PREVIEW_EXPIRED"
+    current=preview()
+    assert "code" in call(client,b,"place_order",confirmation_id=current)
+    with ThreadPoolExecutor(2) as pool:
+        orders=list(pool.map(lambda _:call(client,t,"place_order",confirmation_id=current),range(2)))
+    assert orders[0]["order_id"]==orders[1]["order_id"]
+    assert "code" in call(client,b,"track_order",order_id=orders[0]["order_id"])
+    assert call(client,t,"cancel_order",order_id=orders[0]["order_id"])["status"]=="CANCELLED"
+
+
+@pytest.mark.parametrize("amount",[2000,2001])
+def test_threshold(client,amount,monkeypatch):
+    monkeypatch.setitem(dishes["D0001"],"price",amount)
+    t=token(client)
+    call(client,t,"add_to_cart",dish_id="D0001")
+    quote=call(client,t,"preview_order")
+    def yes(turn):
+        return client.post("/api/chat",headers={"Authorization":"Bearer "+t},
+             json=dict(text="haan",turn_id=turn,confirmation_id=quote["confirmation_id"])).json()["action"]
+    if amount>2000:
+        assert call(client,t,"place_order",confirmation_id=quote["confirmation_id"])["code"]=="CONFIRM_AGAIN"
+        assert yes("one")==yes("one")=="again"
+    assert yes("two")=="placed"
