@@ -1,11 +1,10 @@
 "use client";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { api, ApiError } from "../lib/api";
-import { inr, photo, short } from "../lib/dish";
 import { useTwiggy } from "../order/store";
 import { Tick } from "../ui/icons";
 import { Note } from "../ui/parts";
-import "./signin.css";
+import { BagPanel, Split } from "./Split";
 
 const MIN = 10;
 
@@ -76,9 +75,10 @@ export function SignIn({
   }
   const long = password.length >= MIN;
   return (
-    <div className="auth">
-      <section className="authForm">
-        <div className="authBody" key={String(creating)}>
+    <Split
+      key={String(creating)}
+      panel={<BagPanel empty={creating ? "paneer" : "curries"} />}
+    >
           {children}
           <div className="col g8">
             <h1 className="d1">
@@ -162,46 +162,6 @@ export function SignIn({
               Keep browsing as a guest
             </button>
           </div>
-        </div>
-      </section>
-      <Table creating={creating} />
-    </div>
-  );
-}
-
-/** What this person is about to order, or a laid table when the bag is empty. */
-function Table({ creating }: { creating: boolean }) {
-  const { state } = useTwiggy();
-  const { lines, total } = state.cart;
-  const dish = lines.find((d) => photo(d));
-  const src = dish
-    ? photo(dish)!
-    : `/photos/${creating ? "paneer" : "curries"}.jpg`;
-  return (
-    <aside className="authTable" aria-label={lines.length ? "Your bag" : undefined}>
-      <img key={src} src={src} alt="" />
-      {!!lines.length && (
-        <div className="slip">
-          <h2 className="d3">In your bag</h2>
-          <ul>
-            {lines.slice(0, 3).map((d) => (
-              <li key={d.id}>
-                <span>
-                  {d.quantity} × {short(d)}
-                </span>
-                <span className="num">{inr(d.price * d.quantity)}</span>
-              </li>
-            ))}
-            {lines.length > 3 && (
-              <li className="soft">and {lines.length - 3} more</li>
-            )}
-          </ul>
-          <p className="row between b">
-            <span>Total</span>
-            <span className="num">{inr(total)}</span>
-          </p>
-        </div>
-      )}
-    </aside>
+    </Split>
   );
 }

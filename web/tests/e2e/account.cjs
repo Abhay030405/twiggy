@@ -69,10 +69,11 @@ const url = process.env.BASE_URL || "http://127.0.0.1:8080";
     await p.getByLabel("PIN code").fill("560038");
     await p.locator(".pinBox .leaflet-tile-pane").waitFor({ state: "attached" });
     await button("Save address").click();
-    await p.getByText("Move the map until the pin is on your building.").waitFor();
+    await p.getByRole("alert").filter({ hasText: "Move the map" }).waitFor();
     await button("Use my current location").click();
     await p
-      .getByText("Move the map until the pin is on your building.")
+      .getByRole("alert")
+      .filter({ hasText: "Move the map" })
       .waitFor({ state: "detached" });
     if (process.env.SHOTS)
       await p.locator(".leaflet-tile-loaded").nth(3).waitFor();

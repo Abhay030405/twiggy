@@ -3,6 +3,7 @@ import type { Map as LeafletMap } from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useEffect, useRef, useState } from "react";
 import { tiles } from "../lib/map";
+import { Pin } from "../ui/icons";
 import "../cart/map.css";
 
 export type Spot = [number, number];
@@ -55,7 +56,7 @@ export function PinMap({
     );
   };
   return (
-    <div className="col g8">
+    <aside className="authTable authMap" aria-label="Choose your building">
       <div className="pinBox">
         <div
           ref={box}
@@ -67,19 +68,18 @@ export function PinMap({
           📍
         </span>
       </div>
-      <button
-        type="button"
-        className="link"
-        style={{ width: "max-content" }}
-        onClick={locate}
-      >
-        Use my current location
-      </button>
-      {note && (
-        <p className="sm soft" role="status">
-          {note}
-        </p>
-      )}
-    </div>
+      <div className="slip">
+        <p className="b">Move the map until the pin is on your building</p>
+        <button type="button" className="btn line full" onClick={locate}>
+          <Pin />
+          Use my current location
+        </button>
+        {note && (
+          <p className="sm soft" role="status">
+            {note}
+          </p>
+        )}
+      </div>
+    </aside>
   );
 }

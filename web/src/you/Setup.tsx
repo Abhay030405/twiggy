@@ -1,8 +1,9 @@
 "use client";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { useTwiggy, type Screen } from "../order/store";
 import { Note } from "../ui/parts";
+import { Split, BagPanel } from "./Split";
 import { SignIn } from "./SignIn";
 import { AddressForm } from "./AddressForm";
 import { AllergenChoice, DietChoice } from "./choices";
@@ -32,34 +33,31 @@ export function Setup() {
       </ol>
     </div>
   );
-  if (step === "SIGN_IN_REQUIRED")
-    return (
-      <main style={{ width: "100%" }}>
-        <SignIn inSetup>{progress}</SignIn>
-      </main>
-    );
   return (
-    <main
-      className="page enter col g24"
-      style={{ width: "100%", maxWidth: 640 }}
-    >
-      {progress}
+    <main style={{ width: "100%" }}>
+      {step === "SIGN_IN_REQUIRED" && <SignIn inSetup>{progress}</SignIn>}
       {step === "ADDRESS_REQUIRED" && (
-        <>
-          <h1 className="d1">Where should we deliver?</h1>
-          <p className="lead">
-            Delivery times and the map use this address. This is a simulation,
-            so nothing is sent there.
-          </p>
-          <AddressForm saved={() => editing && go("prefs")} />
-        </>
+        <AddressForm saved={() => editing && go("prefs")}>
+          {progress}
+          <div className="col g8">
+            <h1 className="d1">
+              {editing && state.address
+                ? "Change your address"
+                : "Where should we deliver?"}
+            </h1>
+            <p className="lead">
+              Delivery times and the map use this. It’s a simulation, so nothing
+              is sent there.
+            </p>
+          </div>
+        </AddressForm>
       )}
-      {step === "PREFERENCES_REQUIRED" && <Food />}
+      {step === "PREFERENCES_REQUIRED" && <Food>{progress}</Food>}
     </main>
   );
 }
 
-function Food() {
+function Food({ children }: { children: ReactNode }) {
   const { state, run, load } = useTwiggy();
   const { profile } = state;
   // The guest defaults are not an answer, so they aren’t shown as chosen.
@@ -78,12 +76,14 @@ function Food() {
     setBusy(false);
   };
   return (
-    <>
-      <h1 className="d1">What should we keep out?</h1>
-      <p className="lead">
-        We’ll hide dishes that don’t fit and refuse to order them. You can change
-        this later.
-      </p>
+    <Split panel={<BagPanel empty="curries" />}>
+      {children}
+      <div className="col g8">
+        <h1 className="d1">What should we keep out?</h1>
+        <p className="lead">
+          We’ll hide dishes that don’t fit. You can change this later.
+        </p>
+      </div>
       <section className="col g8">
         <h2 className="t1">How do you eat?</h2>
         <DietChoice value={diet} set={setDiet} />
@@ -108,6 +108,6 @@ function Food() {
       >
         Save and continue
       </button>
-    </>
+    </Split>
   );
 }

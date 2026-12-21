@@ -65,7 +65,10 @@
   border-top: 1px solid var(--line);
 }
 .authTable {
-  position: relative;
+  /* Stays in view while a long form scrolls on a short screen. */
+  position: sticky;
+  top: 77px;
+  height: calc(100vh - 77px);
   overflow: hidden;
   background: var(--herb-d);
 }
@@ -112,6 +115,24 @@
 .setupSteps li.on {
   background: var(--tomato);
 }
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.tw .authBody select {
+  height: 56px;
+  font-size: 18px;
+  font-weight: 400;
+}
+.authMap .pinBox {
+  position: absolute;
+  inset: 0;
+}
+.authMap .mapBox {
+  height: 100%;
+  border-radius: 0;
+}
 @media (max-width: 760px) {
   .auth {
     grid-template-columns: 1fr;
@@ -121,12 +142,31 @@
     padding: 28px 16px 48px;
   }
   .authTable {
+    position: relative;
+    top: 0;
     order: -1;
     height: 128px;
   }
   /* The heading already says the bag comes along. */
   .slip {
     display: none;
+  }
+  .authMap {
+    height: auto;
+    background: none;
+  }
+  .authMap .pinBox {
+    position: relative;
+    height: 240px;
+  }
+  /* Below the map, so it never hides the street map credit. */
+  .authMap .slip {
+    position: static;
+    display: grid;
+    width: auto;
+    padding: 16px 16px 0;
+    border-radius: 0;
+    background: none;
   }
 }
 .authTabs {
