@@ -67,7 +67,7 @@ const url = process.env.BASE_URL || "http://127.0.0.1:8080";
     await p.getByLabel("Flat, house or building").fill("Flat 4, Lake View");
     await p.getByLabel("Area or street").fill("Indiranagar");
     await p.getByLabel("PIN code").fill("560038");
-    await p.locator(".pinBox .leaflet-tile-pane").waitFor({ state: "attached" });
+    await p.locator(".pinBox .maplibregl-canvas").waitFor({ state: "attached" });
     await button("Save address").click();
     await p.getByRole("alert").filter({ hasText: "Move the map" }).waitFor();
     await button("Use my current location").click();
@@ -76,7 +76,7 @@ const url = process.env.BASE_URL || "http://127.0.0.1:8080";
       .filter({ hasText: "Move the map" })
       .waitFor({ state: "detached" });
     if (process.env.SHOTS)
-      await p.locator(".leaflet-tile-loaded").nth(3).waitFor();
+      await p.locator(".mapBox[data-ready]").waitFor();
     await shot("a4-address");
     await button("Save address").click();
 
@@ -159,11 +159,22 @@ const url = process.env.BASE_URL || "http://127.0.0.1:8080";
       375,
     );
     await q.goto(url + "/order/#/setup/address");
-    await q.locator(".pinBox .leaflet-tile-pane").waitFor({ state: "attached" });
+    await q.locator(".pinBox .maplibregl-canvas").waitFor({ state: "attached" });
     assert.equal(
       await q.evaluate(() => document.documentElement.scrollWidth),
       375,
     );
+    // A browser without 3D graphics can still set an address by location.
+    const plain = await q.context().newPage();
+    await plain.addInitScript(() => {
+      const real = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
+        return kind.startsWith("webgl") ? null : real.call(this, kind, ...rest);
+      };
+    });
+    await plain.goto(url + "/order/#/setup/address");
+    await plain.getByText("The map can’t be shown here.").waitFor();
+    await plain.close();
     if (process.env.SHOTS)
       await q.screenshot({ path: process.env.SHOTS + "/a8-phone.png" });
     assert.deepEqual(errors, []);

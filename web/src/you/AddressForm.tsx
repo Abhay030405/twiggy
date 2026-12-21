@@ -3,7 +3,8 @@ import { type FormEvent, type ReactNode, useState } from "react";
 import { api, ApiError } from "../lib/api";
 import { useTwiggy } from "../order/store";
 import { Note } from "../ui/parts";
-import { PinMap, type Spot } from "./PinMap";
+import type { Spot } from "../lib/map";
+import { PinMap } from "./PinMap";
 import { Split } from "./Split";
 import { cities } from "./choices";
 

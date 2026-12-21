@@ -1,9 +1,9 @@
 "use client";
-import type { Map as LeafletMap, Marker } from "leaflet";
-import "leaflet/dist/leaflet.css";
+import type { Map, Marker } from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef, useState } from "react";
 import { api, type Route } from "../lib/api";
-import { tiles } from "../lib/map";
+import { drawMap, flip, type Spot } from "../lib/map";
 import { useNow, useTwiggy } from "../order/store";
 import "./map.css";
 
@@ -11,7 +11,7 @@ import "./map.css";
 function progress(r: Route, now: number) {
   return Math.min(1, Math.max(0, (now - r.leaves) / (r.arrives - r.leaves)));
 }
-const between = (r: Route, t: number): [number, number] => [
+const between = (r: Route, t: number): Spot => [
   r.kitchen[0] + (r.home[0] - r.kitchen[0]) * t,
   r.kitchen[1] + (r.home[1] - r.kitchen[1]) * t,
 ];
@@ -28,7 +28,6 @@ export function OrderMap({ ids }: { ids: string[] }) {
   const { state, updates } = useTwiggy();
   const now = useNow(1000);
   const box = useRef<HTMLDivElement>(null);
-  const map = useRef<LeafletMap | null>(null);
   const riders = useRef<Record<string, Marker>>({});
   const [routes, setRoutes] = useState<Route[]>([]);
   const key = ids.join();
@@ -55,64 +54,89 @@ export function OrderMap({ ids }: { ids: string[] }) {
   }, [key, stage]);
 
   useEffect(() => {
-    if (!routes.length || !box.current) return;
-    let made: LeafletMap | null = null;
+    const node = box.current;
+    if (!routes.length || !node) return;
+    let made: Map | null = null;
     let current = true;
-    import("leaflet").then(({ default: L }) => {
-      if (!current || !box.current) return;
-      const pin = (kind: string, text: string) =>
-        L.divIcon({
-          className: "mapPin " + kind,
-          html: `<span>${text}</span>`,
-          iconSize: [38, 38],
-        });
-      made = L.map(box.current, { scrollWheelZoom: false });
-      map.current = made;
-      tiles(L).addTo(made);
+    const spots = [routes[0].home, ...routes.map((r) => r.kitchen)];
+    const lats = spots.map((s) => s[0]);
+    const lngs = spots.map((s) => s[1]);
+    drawMap(
+      node,
+      "Streets between the kitchens and your address",
+      {
+        bounds: [
+          [Math.min(...lngs), Math.min(...lats)],
+          [Math.max(...lngs), Math.max(...lats)],
+        ],
+        fitBoundsOptions: {
+          // Room for the pins, and for the map credit along the bottom.
+          padding: { top: 48, bottom: 84, left: 64, right: 48 },
+          maxZoom: 16,
+        },
+        pitch: 40,
+        // Scrolling the page past the map must not zoom it.
+        cooperativeGestures: true,
+      },
+      () => current,
+    ).then((drawn) => {
+      if (!current || !drawn) return;
+      const map = (made = drawn.map);
+      const pin = (kind: string, text: string, title: string, at: Spot) => {
+        const element = document.createElement("div");
+        element.className = "mapPin " + kind;
+        element.textContent = text;
+        element.title = title;
+        element.setAttribute("role", "img");
+        element.setAttribute("aria-label", title);
+        return new drawn.lib.Marker({ element }).setLngLat(flip(at)).addTo(map);
+      };
       riders.current = {};
-      for (const r of routes) {
-        L.marker(r.kitchen, {
-          icon: pin("shop", "🍳"),
-          title: r.restaurant,
-          alt: r.restaurant,
-        }).addTo(made);
-        if (r.cancelled) continue;
-        L.polyline([r.kitchen, r.home], {
-          color: "#c23b1e",
-          weight: 4,
-          dashArray: "2 9",
-        }).addTo(made);
-        riders.current[r.order_id] = L.marker(
+      const live = routes.filter((r) => !r.cancelled);
+      for (const r of routes) pin("shop", "🍳", r.restaurant, r.kitchen);
+      pin("home", "🏠", "Your address", routes[0].home);
+      for (const r of live)
+        riders.current[r.order_id] = pin(
+          "rider",
+          "🛵",
+          "Rider from " + r.restaurant,
           between(r, progress(r, Date.now() / 1000)),
-          {
-            icon: pin("rider", "🛵"),
-            title: "Rider from " + r.restaurant,
-            alt: "Rider from " + r.restaurant,
-            zIndexOffset: 500,
+        );
+      map.once("load", () => {
+        map.addSource("trips", {
+          type: "geojson",
+          data: {
+            type: "Feature",
+            properties: {},
+            geometry: {
+              type: "MultiLineString",
+              coordinates: live.map((r) => [flip(r.kitchen), flip(r.home)]),
+            },
           },
-        ).addTo(made);
-      }
-      L.marker(routes[0].home, {
-        icon: pin("home", "🏠"),
-        title: "Your address",
-        alt: "Your address",
-      }).addTo(made);
-      made.fitBounds(
-        L.latLngBounds([routes[0].home, ...routes.map((r) => r.kitchen)]),
-        { padding: [44, 44], animate: false },
-      );
+        });
+        map.addLayer({
+          id: "trips",
+          type: "line",
+          source: "trips",
+          layout: { "line-cap": "round" },
+          paint: {
+            "line-color": "#bf3b1d",
+            "line-width": 4,
+            "line-dasharray": [0.1, 2],
+          },
+        });
+      });
     });
     return () => {
       current = false;
       made?.remove();
-      map.current = null;
       riders.current = {};
     };
   }, [routes]);
 
   useEffect(() => {
     for (const r of routes)
-      riders.current[r.order_id]?.setLatLng(between(r, progress(r, now)));
+      riders.current[r.order_id]?.setLngLat(flip(between(r, progress(r, now))));
   }, [now, routes]);
 
   if (!routes.length) return null;

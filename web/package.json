@@ -2,7 +2,9 @@
   "name": "twiggy",
   "private": true,
   "scripts": {
+    "predev": "node scripts/map-worker.mjs",
     "dev": "next dev",
+    "prebuild": "node scripts/map-worker.mjs",
     "build": "next build --webpack",
     "test:e2e": "node tests/e2e/landing.cjs && node tests/e2e/order.cjs && node tests/e2e/group.cjs && node tests/e2e/chat.cjs && node tests/e2e/extras.cjs && node tests/e2e/kitchens.cjs && node tests/e2e/account.cjs"
   },
@@ -10,14 +12,13 @@
     "@fontsource/anek-latin": "5.3.1",
     "@fontsource/rozha-one": "5.3.1",
     "gsap": "3.15.1",
-    "leaflet": "1.9.4",
+    "maplibre-gl": "6.23.0",
     "motion": "15.0.2",
     "next": "16.3.6",
     "react": "19.2.8",
     "react-dom": "19.2.8"
   },
   "devDependencies": {
-    "@types/leaflet": "1.9.23",
     "@types/node": "20.19.43",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",

@@ -33,3 +33,4 @@ playwright-report/
 test-results/
 .DS_Store
 Thumbs.db
+/web/public/map/

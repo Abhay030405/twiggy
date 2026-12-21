@@ -8,7 +8,7 @@
   height: 340px;
   border-radius: 12px;
   overflow: hidden;
-  background: #e2e9d8;
+  background: #f7f1e3;
   /* Keeps the map's own layers below the bag and dialogs. */
   isolation: isolate;
   z-index: 0;
@@ -25,7 +25,7 @@
   gap: 2px 16px;
   padding: 4px 0;
 }
-.mapPin span {
+.mapPin {
   display: grid;
   place-items: center;
   width: 38px;
@@ -35,20 +35,10 @@
   background: #fffdf8;
   font-size: 19px;
 }
-.mapPin.rider span {
+.mapPin.rider {
+  z-index: 1;
   border-color: #c23b1e;
   background: #f2c879;
-}
-.mapPin.rider {
-  transition: transform 1s linear;
-}
-@media (prefers-reduced-motion: reduce) {
-  .mapPin.rider {
-    transition: none;
-  }
-}
-.leaflet-zoom-anim .mapPin.rider {
-  transition: none;
 }
 @media (max-width: 540px) {
   .mapBox {
@@ -63,8 +53,25 @@
   left: 50%;
   top: 50%;
   /* The tip of the pin marks the spot. */
-  transform: translate(-50%, -92%);
-  font-size: 38px;
-  line-height: 1;
+  transform: translate(-50%, -98%);
+  width: 36px;
+  height: 48px;
+  fill: #bf3b1d;
+  stroke: #fffdf8;
+  stroke-width: 2;
   pointer-events: none;
+}
+.pinMark circle {
+  fill: #fffdf8;
+}
+.mapBox .maplibregl-ctrl-group {
+  border-radius: 10px;
+  background: #fffdf8;
+}
+.mapBox .maplibregl-ctrl-group button {
+  width: 40px;
+  height: 40px;
+}
+.mapBox .maplibregl-ctrl-attrib {
+  font: 11px/18px var(--ui);
 }

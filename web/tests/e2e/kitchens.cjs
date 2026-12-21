@@ -50,6 +50,7 @@ const url = process.env.BASE_URL || "http://127.0.0.1:8080";
     assert.equal(await p.locator(".mapPin.home").count(), 1);
     assert.equal((await get("orders")).orders.length, 2);
     await p.getByText("Paid (simulated)").waitFor();
+    if (process.env.SHOTS) await p.locator(".mapBox[data-ready]").waitFor();
     await shot("k4-track");
     const tabs = p.getByLabel("Your deliveries").getByRole("button");
     assert.equal(await tabs.count(), 2);
@@ -70,6 +71,7 @@ const url = process.env.BASE_URL || "http://127.0.0.1:8080";
       await p.evaluate(() => document.documentElement.scrollWidth),
       375,
     );
+    if (process.env.SHOTS) await p.locator(".mapBox[data-ready]").waitFor();
     await shot("k5-phone");
 
     // The map is in the chat too.
