@@ -4,9 +4,15 @@
 
 ## Implementation status
 
-The current application uses a read-only v1 catalog in memory and synchronous SQLAlchemy transactions. Alembic provisions accounts, members and sessions. A locked account row holds the cart, latest quote, recent turn results and orders as JSON. Placement compares the entire saved snapshot and version, then commits the order and cleared cart in the same transaction. Docker Compose provides PostgreSQL row locking for both application and test transactions. The application uses the persistent `db` service. Tests use `test-db` with temporary storage. The normalized schema and unique order references below are future changes.
+The application uses a read-only v1 catalog in memory and synchronous SQLAlchemy transactions. Alembic revision 002 provisions the normalized schema: accounts, members, sessions, carts, cart items, previews, orders, order events, turns, stream events and groups. The catalog itself is not in PostgreSQL, so dish and restaurant IDs are validated by the application instead of foreign keys.
 
-The app uses scrypt password hashes, seven-day hashed bearer and cookie sessions, one shared command service, MCP Streamable HTTP and an in-process HTTP transport for Genie. The model adapter can extract constraints. Deterministic code selects tools, checks policy and handles consent. The browser receives an authorized SSE state snapshot on changes with two-second polling on the server. There is no event log or LISTEN/NOTIFY worker yet.
+Commerce commands work on one account at a time. A write locks the account row, loads its rows, applies the command and saves the difference in one commit. PostgreSQL also enforces the critical rules: one restaurant per cart through a composite key, quantities 1–20, one active quote per account and one order per confirmation ID. Upgrading from revision 001 keeps profiles, live quotes and orders. A cart without a live quote is emptied, because old rows did not record its restaurant.
+
+Every change appends numbered rows to a per-account event log and sends a PostgreSQL notification with an opaque account key. One listener wakes the affected browser streams. Reconnecting browsers send their last event ID and receive missed events followed by a current snapshot. A ticker persists due order stages once, including after a restart. Guests with no live session are removed hourly.
+
+Group orders lock the group row first, then member accounts in key order. Each member edits only their own lines under their own diet and allergens. Only the host can lock, quote and place. Any change clears the quote.
+
+The app uses scrypt password hashes, seven-day hashed bearer and cookie sessions, one shared command service, MCP Streamable HTTP and an in-process HTTP transport for Genie. The model adapter can extract constraints. Deterministic code selects tools, checks policy and handles consent. Still planned: Argon2id, separate token scopes, trigram venue suggestions, OAuth and the embedded MCP card.
 
 ## Deployment and code boundaries
 
@@ -75,7 +81,7 @@ REST routes below are proposed. Preserve exact required MCP names. Generate both
 | `track_order` | `GET /orders/{id}` | order_id, default latest owned order → timeline and remaining minutes |
 | `cancel_order` | `POST /orders/{id}/cancel` | order_id, reason → cancelled or too late |
 
-Add `update_cart_item`, `clear_cart` and `get_profile` first. Add `get_usual`, `get_suggestions` and `create_group_order` with their features. Accept case-insensitive catalog IDs after canonicalization. Treat opaque tokens and confirmation IDs as case-sensitive. Bound response sizes and include a continuation cursor where needed.
+Add `update_cart_item`, `clear_cart` and `get_profile` first. Add `get_usual`, `get_suggestions` and `create_group_order` with their features. Group joining, editing and checkout are web endpoints under `/api/groups`. Accept case-insensitive catalog IDs after canonicalization. Treat opaque tokens and confirmation IDs as case-sensitive. Bound response sizes and include a continuation cursor where needed.
 
 A blocked command returns a stable code, a human explanation and a next action. Example for an illustrative request with no eligible substitutes in that restaurant:
 

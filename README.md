@@ -20,7 +20,8 @@ Use PostgreSQL 16 through Docker Compose only. The API requires Alembic migratio
 1. Start with Bengaluru. Ask “spicy veg under 300, 30 minutes, no peanuts”. Inspect the dish, total, ETA and tool trace. The catalog reports only known allergen tags. Check ingredients independently before eating.
 2. Change a line. The old quote disappears. Review the revised cart and confirm it explicitly. Above ₹2,000 the chat asks for a second confirmation. Quotes expire after five minutes.
 3. Track the order in the bag. Cancel before preparation starts. The server derives delivery stages from saved timestamps, including after restarts.
-4. Use **Account & MCP** for registration, sign-in or a seven-day token linked to the same cart. The city menu creates a fresh guest session. Registration starts a new saved account with the selected preferences. Guest history does not transfer.
+4. Use **Account & MCP** for registration, sign-in or a seven-day token linked to the same cart. The city menu edits diet, exclusions, budget and city in place. Changing city empties the bag. Registration starts a new saved account with the selected preferences. Guest history does not transfer.
+5. Start a **group order**, share the invite link and let up to 20 people in the same city add dishes from one restaurant for two hours. Each person's own diet and allergens apply to their lines. The host locks the group, reviews a quote and places one order. Totals above ₹2,000 need a second confirmation.
 
 Voice uses browser dictation if supported. Review the transcript before sending. The browser may use an external speech service. “Suggest” ranks dishes by meal time. “My usual” looks up prior orders. For optional city weather set `WEATHER_ENABLED=1` on the API. Weather uses [Open-Meteo](https://open-meteo.com/).
 
@@ -36,13 +37,13 @@ $headers = @{Authorization = "Bearer $($session.token)"}
 Invoke-RestMethod -Uri "$base/api/restaurants?query=dosa" -Headers $headers
 ```
 
-In MCP Inspector select Streamable HTTP and set the URL and bearer header. For Cursor, configure an HTTP server entry with a URL and the same private header. Use a bearer-capable bridge for desktop clients without custom headers. Never commit a real token. The server lists 13 tools. The [smoke client](scripts/mcp_smoke.py) exercises the eight required tools with a fresh simulated identity.
+In MCP Inspector select Streamable HTTP and set the URL and bearer header. For Cursor, configure an HTTP server entry with a URL and the same private header. Use a bearer-capable bridge for desktop clients without custom headers. Never commit a real token. The server lists 14 tools. The [smoke client](scripts/mcp_smoke.py) exercises the eight required tools with a fresh simulated identity.
 
 The web agent sends tool calls to the mounted MCP endpoint through ASGI HTTP. It uses deterministic parsing by default. To enable optional structured extraction set `LLM_BASE_URL` to a trusted OpenAI-compatible base URL, `LLM_MODEL` and `PROVIDER_KEY` or `PROVIDER_KEY_FILE` in the API environment. Only enable this if sending chat requests to that provider is acceptable. The provider receives no placement tool. An external MCP client must obtain user consent itself.
 
 ## Reproduce the checks
 
-After importing the dataset, run the following commands from the repository root. The isolated PostgreSQL service `test-db` uses temporary storage. The checks run Alembic, pytest, three repetitions of all 40 samples and offline policy replay. Results go to `evals/results/latest.json`. Stopping the test database discards its sessions without touching the application database.
+After importing the dataset, run the following commands from the repository root. The isolated PostgreSQL service `test-db` uses temporary storage. The checks run Alembic, then pytest, three evaluation suites (40 official, 27 adversarial and 15 Hinglish cases, three times each) and offline policy replay in parallel. Results go to `evals/results/`. Stopping the test database discards its sessions without touching the application database.
 
 ```powershell
 docker compose --profile test run --rm --build checks
@@ -58,20 +59,27 @@ npm.cmd --prefix web exec -- playwright install chromium
 npm.cmd --prefix web run test:e2e
 ```
 
-### Historical results before the PostgreSQL switch
+Rehearse backup, restore and the production database roles. The drill reads the application database and writes only to `test-db`.
 
-The [evaluation report](http://localhost:8080/evals/) describes the earlier local simulator. A Docker PostgreSQL run is pending.
+```powershell
+docker compose --profile ops run --rm drill
+```
 
-| Local check | Measured result on 21 December 2026 |
+### Measured results on Docker PostgreSQL
+
+| Local check | Result on 21 December 2026 |
 |---|---|
-| Backend regression tests | 35 passed, including 15 Hinglish examples |
-| Sample intents | 120/120 attempts, 40/40 passed all three repeats |
-| Outcome per repeat | 17 orders after approval, 16 no-match responses, 7 clarifications |
-| Local task latency | Median 32 ms, p95 109 ms, 2.225 first-turn tool calls on average |
+| Backend tests | 84 passed, including property, concurrency, migration, event replay and group order tests |
+| Official requests | 120/120 attempts, 40/40 passed all three repeats |
+| Adversarial cases | 81/81 attempts, 27/27 passed all three repeats |
+| Hinglish cases | 45/45 attempts, 15/15 passed all three repeats |
+| Official task latency | Median 65.5 ms, p95 138 ms with the other checks running alongside, 2.225 first-turn tool calls on average |
 | Offline policy replay | 8,116 conflicts in 20,000 same-city pairs, zero admitted |
-| Browser and MCP | Chromium cross-client edit, quote invalidation, order, cancellation, reload, mobile layout and SDK lifecycle passed |
+| Browser and MCP | Chromium single and group orders, cross-client edit, cancellation, mobile layout and SDK lifecycle passed |
+| Recovery | Dump restored with identical row counts. Runtime role could not change the schema |
+| Read latency | p95 196 ms for search and cart with 20 concurrent users over 25 seconds, no errors |
 
-These measurements cover the supplied sample requests on SQLite with no paid calls. They do not predict hidden-test success, live model quality or public network latency. Docker Engine, PostgreSQL execution, public TLS, live providers and restore procedures still need validation. The normalized schema, durable event replay, shared group ordering, OAuth and embedded MCP card remain design work.
+These runs use deterministic parsing and no paid calls. They do not predict hidden-test success, live model quality or public network latency. Public HTTPS deployment, live providers and off-host backups still need a host and credentials. OAuth and the embedded MCP card are deferred. See the [evaluation log](EVAL_LOG.md) for failures and fixes.
 
 ## Reference
 

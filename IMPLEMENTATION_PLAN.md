@@ -4,6 +4,18 @@
 
 **Build update** — The supplied v1 archive is now available. The [README](README.md) records the implemented scope, local launch, measured results and remaining deployment checks. The original planning assumptions and targets below remain for comparison.
 
+| Area | Status on 21 December 2026 |
+|---|---|
+| Catalog, policy, cart, checkout, MCP, Genie, web | Working on Docker PostgreSQL |
+| Normalized schema, durable events, order ticker | Working |
+| Official, adversarial and Hinglish evaluations | Passing, [recorded here](EVAL_LOG.md) |
+| Group orders, editable preferences | Working |
+| Backup, restore and role drill | Rehearsed locally |
+| Public HTTPS deployment, external monitoring, off-host backup | Needs a host and DNS |
+| Live model benchmark, Sarvam speech | Needs provider credentials |
+| OAuth, embedded MCP card | Deferred, first to cut in this plan |
+| Trigram venue suggestions, Argon2id, token scopes | Not started |
+
 Build one reliable ordering path that works equally well from the Genie website and an independent MCP client. The first end-to-end demo should let a person find dinner, change the cart from a second client, see the old quote rejected, confirm the revised amount and track exactly one simulated order.
 
 **First release decision** — Use a modular FastAPI application, a Next.js App Router frontend, PostgreSQL and Caddy on one always-on machine. Keep checkout in one database transaction. Add voice, group orders and extra infrastructure only after the ordering path passes its release tests.
