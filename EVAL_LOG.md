@@ -33,7 +33,7 @@ Baseline before these changes on the same database: 35 tests and 120/120 officia
 
 ### Web redesign, same day
 
-The web app was rebuilt with a suggestion mode in `/api/chat`. The headless conversation is unchanged. Rerun of the same command: 110 tests passed, official 120/120 (p50 63.5 ms, p95 130 ms), adversarial 81/81, Hinglish 45/45, zero unsafe lines admitted in the offline replay. Both browser suites passed through Caddy. Screens were also checked at 1440, 834 and 390 px with no overflow, clipped text or page errors.
+The web app was rebuilt with a suggestion mode in `/api/chat`. The headless conversation is unchanged. Rerun of the same command: 113 tests passed, official 120/120 (p50 63.5 ms, p95 130 ms), adversarial 81/81, Hinglish 45/45, zero unsafe lines admitted in the offline replay. Both browser suites passed through Caddy. Screens were also checked at 1440, 834 and 390 px with no overflow, clipped text or page errors.
 
 | Case | Observed | Cause | Regression test |
 |---|---|---|---|
@@ -42,6 +42,7 @@ The web app was rebuilt with a suggestion mode in `/api/chat`. The headless conv
 | “No fish” | Would have been reported as clear | The catalog never tags fish | `test_missing_allergens_are_unknown` |
 | Results heading | Not announced as a heading | `role="status"` on the title | `order.cjs` |
 | Closing or leaving a group | Page crashed (found by hand in Chrome) | The leave receipt was stored as a group | `group.cjs` |
+| Searching “biryani” | Desserts from Biryani Express could rank above biryani | Dish and kitchen name matches ranked together | `test_dish_names_rank_before_restaurant_names` |
 
 ## 21 December 2026 · Dataset v1 on SQLite
 

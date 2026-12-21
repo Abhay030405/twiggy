@@ -8,6 +8,7 @@ import { PickingBar } from "./PickingBar";
 import { calm, type Filters, noFilters, useTwiggy } from "./store";
 
 type Found = { dishes: Dish[]; count: number; hidden_by_profile: number };
+type Shown = Found & { plain: boolean; query: string };
 const cuisines = [
   "South Indian",
   "North Indian",
@@ -86,7 +87,7 @@ function useFlip(key: unknown) {
 export function Browse() {
   const { state, filters, setFilters, kitchens, go, say, lead, setLead } = useTwiggy();
   const { city, diet, allergens } = state.profile;
-  const [found, setFound] = useState<(Found & { plain: boolean }) | null>(null);
+  const [found, setFound] = useState<Shown | null>(null);
   const [everyone, showEveryone] = useState(false);
   const { grid, remember } = useFlip(found);
   const profile = [city, diet, ...allergens].join();
@@ -100,7 +101,7 @@ export function Browse() {
           .then((r) => {
             if (!current) return;
             remember();
-            setFound({ ...r, plain });
+            setFound({ ...r, plain, query: filters.query.trim() });
           })
           .catch((e) => current && say(e.message, true)),
       found ? 180 : 0,
@@ -215,6 +216,13 @@ export function Browse() {
           </h2>
           <p className="soft">
             {[
+              // Say so when only the kitchen's name matched, not its food.
+              !!found?.query &&
+                !none &&
+                !found.dishes.some((d) =>
+                  d.name.toLowerCase().includes(found.query.toLowerCase()),
+                ) &&
+                `No dish by that name nearby. These kitchens match “${found.query}”`,
               found &&
                 !found.plain &&
                 found.count > found.dishes.length &&

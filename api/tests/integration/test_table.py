@@ -110,6 +110,17 @@ def test_crowded_restaurant_names_do_not_hide_a_dish(user):
         assert text.split()[0] in pick["dish"]["name"].lower()
 
 
+@pytest.mark.parametrize("sort", ["rating", "price", "eta"])
+def test_dish_names_rank_before_restaurant_names(user, sort):
+    _, call, _ = user(city="Chennai")
+    rows = call(
+        "tools/search_restaurants", query="biryani", sort_by=sort, limit=50
+    )["dishes"]
+    # Chennai has over 50 of them, and 75 other dishes from "Biryani" kitchens.
+    assert len(rows) == 50
+    assert all("biryani" in d["name"].lower() for d in rows)
+
+
 def test_kitchens_stay_in_the_city(user):
     _, call, _ = user(city="Pune")
     rows = call("kitchens", "GET")["kitchens"]

@@ -69,7 +69,7 @@ docker compose --profile ops run --rm drill
 
 | Local check | Result on 21 December 2026 |
 |---|---|
-| Backend tests | 110 passed, including suggestion, property, concurrency, migration, event replay and group order tests |
+| Backend tests | 113 passed, including suggestion, property, concurrency, migration, event replay and group order tests |
 | Official requests | 120/120 attempts, 40/40 passed all three repeats |
 | Adversarial cases | 81/81 attempts, 27/27 passed all three repeats |
 | Hinglish cases | 45/45 attempts, 15/15 passed all three repeats |

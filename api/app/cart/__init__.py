@@ -124,8 +124,12 @@ def run(s, tool, a):
                 personal += r["is_open"] and bool(violations(saved, d, r))
                 continue
             matches.append(dict(d, distance_km=r["distance_km"], is_open=True))
+        # "biryani" means the dish before it means Biryani Express's desserts.
         matches.sort(
-            key=lambda d: d[a.sort_by] if a.sort_by != "rating" else -d["rating"]
+            key=lambda d: (
+                a.query.lower() not in d["name"].lower(),
+                d[a.sort_by] if a.sort_by != "rating" else -d["rating"],
+            )
         )
         selected = matches[: a.limit]
         return dict(
