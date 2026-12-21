@@ -20,6 +20,8 @@ These instructions apply across the repository.
 
 ## Respect the architecture
 
+- Use Docker Compose PostgreSQL exclusively. Keep the application on `db` and run tests and evaluations on `test-db` via `docker compose --profile test run --rm --build checks`. Keep both databases private and use Alembic for schema changes.
+
 - Use **Next.js App Router and TypeScript** in `web/`. Keep pages in `web/src/app/` and interactive features in Client Components. Use the documented static export and same-origin FastAPI endpoints.
 - Keep REST, MCP, authentication, SSE and agent orchestration in **FastAPI**. Both adapters call the same commerce services. Genie uses the HTTP MCP client. PostgreSQL owns durable state and Alembic manages schema changes.
 - Keep policy checks deterministic and server-side. Preserve owner isolation, quote expiry, cart revision checks, idempotency and the extra confirmation above ₹2,000. The model must never receive the placement tool.

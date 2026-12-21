@@ -7,8 +7,6 @@ services:
       POSTGRES_DB: twiggy
       POSTGRES_USER: twiggy
       POSTGRES_PASSWORD: ${TWIGGY_DB_PASSWORD:-twiggy-local-only}
-    ports:
-      - "127.0.0.1:${TWIGGY_DB_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./deploy/postgres/01-extensions.sql:/docker-entrypoint-initdb.d/01-extensions.sql:ro
@@ -23,7 +21,8 @@ services:
     build: {context: ., dockerfile: api/Dockerfile}
     command: ["alembic","upgrade","head"]
     environment: &local
-      DATABASE_URL: postgresql+psycopg://twiggy:${TWIGGY_DB_PASSWORD:-twiggy-local-only}@db:5432/twiggy
+      PGHOST: db
+      PGPASSWORD: ${TWIGGY_DB_PASSWORD:-twiggy-local-only}
     depends_on:
       db: {condition: service_healthy}
   api:
@@ -38,6 +37,46 @@ services:
       test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz',timeout=2)"]
       interval: 5s
       retries: 10
+  test-db:
+    profiles: [test]
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: twiggy
+      POSTGRES_USER: twiggy
+      POSTGRES_PASSWORD: twiggy-test-only
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes:
+      - ./deploy/postgres/01-extensions.sql:/docker-entrypoint-initdb.d/01-extensions.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "twiggy", "-d", "twiggy"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  checks:
+    profiles: [test]
+    build: {context: ., dockerfile: api/Dockerfile}
+    depends_on:
+      test-db: {condition: service_healthy}
+    environment:
+      PGHOST: test-db
+      PGPASSWORD: twiggy-test-only
+    volumes:
+      - ./api:/srv/api:ro
+      - ./evals:/srv/evals:ro
+      - ./evals/results:/srv/evals/results
+      - ./data/restaurants.json:/srv/data/restaurants.json:ro
+      - ./data/dishes.json:/srv/data/dishes.json:ro
+      - ./data/intents.json:/srv/data/intents.json:ro
+    command:
+      - sh
+      - -ec
+      - |
+        alembic upgrade head
+        alembic check
+        python -m pytest -p no:cacheprovider api/tests -q
+        python -m evals.run --suite official --repeats 3
+        python -m evals.ablation
   edge:
     build: {context: ., dockerfile: web/Dockerfile}
     environment:

@@ -16,15 +16,15 @@ from .agent import Turn, chat
 from .auth import Credentials, cookie, login, personal, register, revoke
 from .cart import cart, status
 from .catalog import cities
-from .db import create, engine, metadata, transact
+from .db import create, engine, transact
 from .mcp_server import actor, http, server, tools
 from .policy import normalize
 
 
 @asynccontextmanager
 async def lifespan(app):
-    if engine.dialect.name == "sqlite":
-        metadata.create_all(engine)
+    # Alembic owns schema creation. Fail before accepting requests if it hasn't run.
+    ready()
     async with server.session_manager.run():
         yield
 

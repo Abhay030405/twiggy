@@ -18,6 +18,7 @@ jobs:
       - name: Validate Compose definitions
         run: |
           docker compose config --quiet
+          docker compose --profile test config --quiet
           docker compose --env-file deploy/.env.example -f deploy/compose.production.yaml config --quiet
       - name: Validate the proxy configuration
         run: |
@@ -34,7 +35,7 @@ jobs:
           docker compose build api migrate edge
           docker compose run --rm --no-deps migrate
           docker compose run --rm --no-deps migrate alembic check
-          docker compose run --rm --no-deps migrate python -c 'from app.db import create, transact; token = create({}); assert transact(token, lambda s: s["version"]) == 0'
+          docker compose run --rm --no-deps migrate python -c 'from app.db import create, engine, transact; assert engine.dialect.name == "postgresql"; token = create({}); transact(token, lambda s: s.update(version=1)); assert transact(token, lambda s: s["version"], False) == 1'
       - name: Stop the test stack
         if: always()
         run: docker compose down

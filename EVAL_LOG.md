@@ -1,5 +1,9 @@
 # Twiggy Genie evaluation log
 
+## Docker PostgreSQL verification pending
+
+The historical measurements below predate the switch. Run `docker compose --profile test run --rm --build checks` for new results.
+
 ## 21 December 2026 · Dataset v1
 
 Application revision `e1eb021`. Windows, Python 3.12, ASGI HTTP, SQLite and deterministic parsing. Run `python -m evals.run --suite official --repeats 3` with no provider credentials. All 40 requests passed each of three attempts. Each run produced 17 confirmed orders, 16 refusals or no matches and 7 clarifications. Median elapsed task time was 32 ms, p95 was 109 ms, and mean first-turn MCP calls were 2.225. Model token count and provider spend were zero.

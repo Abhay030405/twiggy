@@ -1,6 +1,6 @@
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
-const url = process.env.BASE_URL || "http://127.0.0.1:8000";
+const url = process.env.BASE_URL || "http://127.0.0.1:8080";
 
 (async () => {
   const browser = await chromium.launch();

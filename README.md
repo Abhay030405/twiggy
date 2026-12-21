@@ -13,19 +13,7 @@ docker compose up --build -d --wait
 
 Open [Twiggy on port 8080](http://localhost:8080/). Caddy serves the static Next.js export and proxies FastAPI over the same origin. The migration container runs before the API starts. PostgreSQL persists in a named volume. Use `docker compose down` to stop.
 
-### Local alternative with SQLite
-
-With Node 24, npm and Python 3.12 installed, run the import step above, then use PowerShell.
-
-```powershell
-python -m venv .venv
-.venv/Scripts/python.exe -m pip install -r api/requirements.txt
-npm.cmd --prefix web ci
-npm.cmd --prefix web run build
-.venv/Scripts/python.exe -m uvicorn api.app.main:app --host 127.0.0.1 --port 8000
-```
-
-Open [the local app](http://127.0.0.1:8000/) or [the evaluation report](http://127.0.0.1:8000/evals/). FastAPI serves the export when `web/out/` exists at startup. Rebuild after web changes. SQLite stores local sessions under `data/local.db`. On Linux or macOS use `.venv/bin/python` and `npm`.
+Use PostgreSQL 16 through Docker Compose only. The API requires Alembic migrations and checks connectivity on startup. Previous file-based sessions are not imported. Start a fresh session after switching.
 
 ## Try an order
 
@@ -38,10 +26,10 @@ Voice uses browser dictation if supported. Review the transcript before sending.
 
 ## MCP and HTTP
 
-Use Streamable HTTP at `/mcp` with `Authorization: Bearer <token>`. For a separate test identity, POST JSON to `/api/eval/token`. The example below uses the SQLite port and stores the token in memory.
+Use Streamable HTTP at `/mcp` with `Authorization: Bearer <token>`. For a separate test identity, POST JSON to `/api/eval/token`. The example below uses the Caddy port and stores the token in memory.
 
 ```powershell
-$base = 'http://127.0.0.1:8000'
+$base = 'http://127.0.0.1:8080'
 $profile = '{"city":"Bengaluru","diet":"veg","allergens":["peanut"],"budget":500}'
 $session = Invoke-RestMethod -Method Post -Uri "$base/api/eval/token" -ContentType application/json -Body $profile
 $headers = @{Authorization = "Bearer $($session.token)"}
@@ -54,19 +42,25 @@ The web agent sends tool calls to the mounted MCP endpoint through ASGI HTTP. It
 
 ## Reproduce the checks
 
-Run these in a second PowerShell window from the repository root. Start the local server first for the final three commands. Leave provider and weather settings unset for deterministic checks.
+After importing the dataset, run the following commands from the repository root. The isolated PostgreSQL service `test-db` uses temporary storage. The checks run Alembic, pytest, three repetitions of all 40 samples and offline policy replay. Results go to `evals/results/latest.json`. Stopping the test database discards its sessions without touching the application database.
 
 ```powershell
-$env:DATABASE_URL = 'sqlite:///data/tests.db'
-.venv/Scripts/python.exe -m pytest api/tests -q
-.venv/Scripts/python.exe -m evals.run --suite official --repeats 3
-.venv/Scripts/python.exe -m evals.ablation
-.venv/Scripts/python.exe scripts/mcp_smoke.py http://127.0.0.1:8000
+docker compose --profile test run --rm --build checks
+docker compose --profile test stop test-db
+```
+
+For the browser and MCP smoke tests, start the normal stack first. These clients create fresh simulated sessions in the running application. Use Node 24 for the browser test.
+
+```powershell
+docker compose exec -T api python /srv/mcp_smoke.py http://127.0.0.1:8000
+npm.cmd --prefix web ci
 npm.cmd --prefix web exec -- playwright install chromium
 npm.cmd --prefix web run test:e2e
 ```
 
-For Docker, set `BASE_URL=http://localhost:8080` for the browser test and replace the smoke URL. The sample evaluator starts its own ASGI app. The checker compares eligibility with a separate catalog scan and observes order state before and after confirmation. Results go to `evals/results/latest.json`.
+### Historical results before the PostgreSQL switch
+
+The [evaluation report](http://localhost:8080/evals/) describes the earlier local simulator. A Docker PostgreSQL run is pending.
 
 | Local check | Measured result on 21 December 2026 |
 |---|---|
@@ -100,6 +94,6 @@ docker compose exec -T db psql -U twiggy -d twiggy -c "SELECT similarity('biryan
 docker compose down
 ```
 
-The database listens on `127.0.0.1:5432`. Copy [.env.example](.env.example) to `.env` to override the local port or initial password. Credentials in the example are for local development only. A normal shutdown preserves the named database volume.
+PostgreSQL is private to Compose at `db:5432`. Copy [.env.example](.env.example) to `.env` to override the initial password. Credentials in the example are for local development only. A normal shutdown preserves the named database volume.
 
 [Infrastructure checks](.github/workflows/scaffold.yml) are configured to validate Compose, Caddy, image builds, migrations and PostgreSQL without publishing the dataset.

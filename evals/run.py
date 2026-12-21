@@ -11,6 +11,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from api.app.catalog import DATA, dishes, restaurants
+from api.app.db import engine
 from api.app.main import app
 
 
@@ -111,6 +112,10 @@ def evaluate(c, case):
 
 
 if __name__ == "__main__":
+    if engine.url.host != "test-db":
+        raise SystemExit(
+            "Run evaluations in the isolated Docker Compose checks service."
+        )
     logging.disable(logging.INFO)
     parser = argparse.ArgumentParser()
     parser.add_argument("--repeats", type=int, choices=[1, 2, 3], default=1)

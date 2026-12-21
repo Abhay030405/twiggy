@@ -3,13 +3,13 @@ export default function Evals() {
     <div className="report">
       <a href="/">← Back to Twiggy</a>
       <h1>Ordering checks</h1>
-      <p>21 December 2026 · Twiggy Genie v1 · Local simulator</p>
+      <p>21 December 2026 · Twiggy Genie v1 · Historical local simulator results</p>
       <div className="dish">
         <small>Three runs per sample request</small>
         <h2>120 of 120 checks passed</h2>
         <p>
           All 40 sample requests passed on each run through the rules-based
-          agent, MCP tools and SQLite storage.
+          agent and MCP tools before the switch to Docker PostgreSQL. A new database run is pending.
         </p>
       </div>
       <h2>What happened in each run</h2>

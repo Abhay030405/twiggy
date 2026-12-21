@@ -17,10 +17,33 @@ from sqlalchemy import (
     select,
     update,
 )
+from sqlalchemy.engine import URL, make_url
 
-url = os.getenv("DATABASE_URL", "sqlite:///data/local.db")
-if path := os.getenv("DATABASE_URL_FILE"):
-    url = Path(path).read_text().strip()
+
+def database_url():
+    if path := os.getenv("DATABASE_URL_FILE"):
+        url = make_url(Path(path).read_text().strip())
+    elif configured := os.getenv("DATABASE_URL"):
+        url = make_url(configured)
+    elif password := os.getenv("PGPASSWORD"):
+        url = URL.create(
+            "postgresql+psycopg",
+            username="twiggy",
+            password=password,
+            host=os.getenv("PGHOST", "db"),
+            port=5432,
+            database="twiggy",
+        )
+    else:
+        raise RuntimeError(
+            "PostgreSQL configuration missing. Start with docker compose up --build."
+        )
+    if url.drivername != "postgresql+psycopg" or url.host not in {"db", "test-db"}:
+        raise RuntimeError("Twiggy requires the PostgreSQL service in Docker Compose.")
+    return url
+
+
+url = database_url()
 engine = create_engine(url, pool_pre_ping=True)
 metadata = MetaData()
 accounts = Table(
@@ -81,8 +104,6 @@ def create(profile, member=None):
 
 def transact(token, fn, write=True):
     with engine.begin() as conn:
-        if write and engine.dialect.name == "sqlite":
-            conn.exec_driver_sql("BEGIN IMMEDIATE")
         key = conn.scalar(
             select(sessions.c.owner).where(
                 sessions.c.key == digest(token), sessions.c.expires > time.time()
