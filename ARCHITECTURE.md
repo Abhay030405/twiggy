@@ -55,6 +55,8 @@ Export the page shells at build time. Use Client Components to fetch session-spe
 
 Use `/` for the landing page, `/order/` for the app and `/evals/` for the sanitized report. Screens inside the app use the URL fragment (`#/genie`, `#/kitchen/R085`, `#/checkout`), so Back, refresh and direct links work on static hosting. Group invites carry their code as `/order/#join=…`. Browsers never send fragments to a server, and the app removes the code from the address bar.
 
+The landing page shares the app's store and bag. Motion handles its animations. GSAP eases mouse-wheel scrolling by moving the native scroll position, so sticky sections keep working. Do not wrap the page in a transformed scroller. Touch, keyboard and reduced motion use native scrolling.
+
 Browse and Genie share one server cart. The web sends `suggest: true` to `/api/chat`. In that mode `agent/table.py` answers through read-only searches and returns a structured match for each part of the request: met, missed, blocked or unknown. An absent allergen list is always unknown. Cart edits need an explicit instruction, and this mode cannot place an order. Headless clients omit the flag and keep the quote-and-confirm conversation. The checkout screen sends the buyer's consent with the exact quote it displays, and the server requires a second distinct turn above ₹2,000.
 
 ## Identity and authorization

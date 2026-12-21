@@ -17,6 +17,8 @@ Use PostgreSQL 16 through Docker Compose only. The API requires Alembic migratio
 
 ## Try an order
 
+The [home page](http://localhost:8080/) lets you filter the live menu, ask Genie and add dishes to the same bag you use in [Browse](http://localhost:8080/order/). The labelled conversation and order examples leave your bag untouched.
+
 1. Start with Bengaluru. **Browse** dishes and kitchens, or switch to **Genie** and ask “spicy veg under 300, 30 minutes, no peanuts”. Genie shows one dish with an answer to each part of the request, plus close alternatives. Suggestions never change the bag. Add the dish, then try “make it two”. The catalog reports only known allergen tags, so a missing list is shown as unknown. Check ingredients independently before eating.
 2. Open the bag and choose **Review order**. Changing a line replaces the old quote. Confirm explicitly on that screen. Above ₹2,000 it asks for a second confirmation. Quotes expire after five minutes. Genie cannot place an order from the web conversation.
 3. Follow the order on its own page. Cancel before preparation starts. The server derives delivery stages from saved timestamps, including after restarts.

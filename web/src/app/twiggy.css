@@ -235,22 +235,9 @@ body{margin:0}
  .dn{position:absolute;top:5px;left:calc(50% + 7px);min-width:21px;height:21px;border-radius:11px;background:var(--tomato);color:#fff;font-size:13px;line-height:21px;text-align:center;padding:0 5px}
 }
 
-/* landing + boards */
-/* bands run edge to edge; their contents stay on the 1440px grid */
-.land{margin:0}
-.hero{display:grid;grid-template-columns:minmax(0,1.02fr) minmax(0,1fr);min-height:680px;align-items:center;padding-left:max(clamp(16px,5vw,76px),calc(50vw - 644px));overflow:hidden}
-.plate{position:relative;height:680px}.plate .disc{position:absolute;left:3%;top:-18px;width:760px;height:760px;border-radius:50%;overflow:hidden;animation:plate 1.1s var(--ease)}
-.plate .disc img{position:absolute;max-width:none;width:1300px;left:-268px;top:-106px}
-@keyframes plate{from{transform:rotate(-24deg) scale(.94);opacity:0}}
-.band{padding:clamp(56px,7vw,104px) clamp(16px,5vw,76px)}
-.phrase{font:400 clamp(27px,3.5vw,48px)/1.32 var(--display);text-wrap:pretty}
-.phrase mark{background:none;color:inherit;border-bottom:4px solid var(--c,#BF3B1D);padding-bottom:1px}
-.half{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr))}
-.three{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:40px}
-.cities{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,45%),1fr));gap:0 28px}.cities li{font:400 30px/1 var(--display);padding:20px 0;border-top:1px solid rgba(255,255,255,.28)}
-@media (max-width:900px){.hero{grid-template-columns:1fr;padding:34px 16px 0;min-height:0;gap:10px}.plate{height:400px}.plate .disc{width:470px;height:470px;left:4%;top:8px}.plate .disc img{width:804px;left:-166px;top:-66px}}
 @media (prefers-reduced-motion:reduce){.tw *,.tw *::before,.tw *::after{animation:none!important;transition:none!important}}
 
+.three{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:40px}
 /* scrollbars in the brand's own colours */
 ::-webkit-scrollbar{width:14px;height:14px}
 ::-webkit-scrollbar-track{background:#EFE7D7}

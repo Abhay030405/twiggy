@@ -4,11 +4,13 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build --webpack",
-    "test:e2e": "node tests/e2e/order.cjs && node tests/e2e/group.cjs"
+    "test:e2e": "node tests/e2e/landing.cjs && node tests/e2e/order.cjs && node tests/e2e/group.cjs"
   },
   "dependencies": {
     "@fontsource/anek-latin": "5.3.1",
     "@fontsource/rozha-one": "5.3.1",
+    "gsap": "3.15.1",
+    "motion": "15.0.2",
     "next": "16.3.6",
     "react": "19.2.8",
     "react-dom": "19.2.8"

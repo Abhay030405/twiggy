@@ -70,7 +70,7 @@ function read(): Route {
 /** A small copy of the dish photo travels from where it was added to the bag. */
 function launch(target: EventTarget | null | undefined, dish: Dish) {
   const image = (target as HTMLElement | null)
-    ?.closest(".food,.rec,.dish,.menu li,.pick")
+    ?.closest(".food,.rec,.dish,.menu li,.pick,[data-serving]")
     ?.querySelector("img");
   const from = image?.getBoundingClientRect();
   return () => {
@@ -108,7 +108,7 @@ function launch(target: EventTarget | null | undefined, dish: Dish) {
 type Clash = { name: string; restaurant: string; lines: Pick<Line, "id" | "quantity">[] };
 type Undo = { name: string; id: string; quantity: number };
 
-function useStore() {
+function useStore(landing: boolean) {
   const [state, setState] = useState<ServerState | null>(null);
   const [route, setRoute] = useState<Route | null>(null);
   const [kitchens, setKitchens] = useState<Kitchen[]>([]);
@@ -165,11 +165,17 @@ function useStore() {
   const go = useCallback((screen: Screen, id = "") => {
     openBag(false);
     openSheet(null);
-    location.hash = "/" + screen + (id ? "/" + encodeURIComponent(id) : "");
-  }, []);
+    const path = "/" + screen + (id ? "/" + encodeURIComponent(id) : "");
+    if (landing) location.assign("/order/#" + path);
+    else location.hash = path;
+  }, [landing]);
 
   // Screens live in the URL fragment, so Back, refresh and links work.
   useEffect(() => {
+    if (landing) {
+      setRoute({screen:"browse",id:""});
+      return;
+    }
     const follow = () => {
       const code = new URLSearchParams(location.hash.slice(1)).get("join");
       if (code) {
@@ -187,7 +193,7 @@ function useStore() {
     follow();
     addEventListener("hashchange", follow);
     return () => removeEventListener("hashchange", follow);
-  }, []);
+  }, [landing]);
 
   const boot = useCallback(async () => {
     setDown("");
@@ -389,8 +395,8 @@ function useStore() {
 
 export type Store = ReturnType<typeof useStore>;
 const Context = createContext<Store | null>(null);
-export function StoreProvider({ children }: { children: ReactNode }) {
-  return <Context value={useStore()}>{children}</Context>;
+export function StoreProvider({ children, landing = false }: { children: ReactNode; landing?: boolean }) {
+  return <Context value={useStore(landing)}>{children}</Context>;
 }
 export const useTwiggy = () => useContext(Context) as Store;
 
