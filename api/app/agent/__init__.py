@@ -12,7 +12,7 @@ from ..catalog import dishes, restaurants
 from ..db import transact
 from ..policy import ALIASES, normalize
 from .provider import interpret
-from .table import respond
+from .table import refuses, respond
 
 
 class Turn(BaseModel):
@@ -38,6 +38,7 @@ NUMBERS = {
     for word in words.split()
 }
 COUNT = r"(\d+|" + "|".join(NUMBERS) + ")"
+EDIT = r"\b(make it|ek aur|swap it)\b"
 MILD = r"\b(?:kam teekha|(?:not|less|no|non|without)[ -](?:too |very |so )?(?:spicy|teekha))\b"
 
 
@@ -54,7 +55,7 @@ def extract(text):
         "tree nuts",
     ]:
         if re.search(
-            rf"\b(?:(?:without|no|allergic to|avoid|bina) {value}\b|{value}[ -](?:free|allergy))",
+            rf"\b(?:(?:without|no|allergic to|avoid|bina) {value}\b|{value}[ -](?:free|allergy|nahi|mat)\b)",
             text,
         ):
             exclusions.extend(normalize([value]))
@@ -82,8 +83,9 @@ def tighten(s, excluded, limits):
     p["allergens"] = sorted(set(p["allergens"] + excluded))
     for k, v in limits.items():
         if k == "request_diet":
-            if p.get(k) != "jain":
-                p[k] = v
+            # A later message may narrow the diet, never widen it.
+            strictness = ("nonveg", "eggetarian", "veg", "jain")
+            p[k] = max(p.get(k, v), v, key=strictness.index)
         else:
             op = max if k == "min_spice" else min
             p[k] = op(p.get(k, v), v)
@@ -219,10 +221,7 @@ async def chat(app, token, turn):
                 "placed",
                 order=order,
             )
-        if (
-            re.search(r"\b(no thanks|nahi|mat|stop|don't order|do not order)\b", text)
-            or text == "no"
-        ):
+        if refuses(text):
             transact(token, lambda s: s.update(quote=None))
             return reply("I’ve stopped checkout. Your cart is unchanged.")
         if text in {"track", "track order", "where is my order"}:
@@ -257,7 +256,8 @@ async def chat(app, token, turn):
             excluded, limits = extract(text)
             inferred = await interpret(text)
             if inferred:
-                if inferred.clarify:
+                # The rules can read an edit. The model never sees the cart.
+                if inferred.clarify and not re.search(EDIT, text):
                     transact(token, lambda s: s.update(quote=None))
                     return reply(
                         "Please clarify the dish and restrictions before I change the cart.",
@@ -276,11 +276,13 @@ async def chat(app, token, turn):
                     limits["max_eta"] = min(
                         limits.get("max_eta", 999), inferred.max_minutes
                     )
-                if inferred.diet:
+                if inferred.diet in ("veg", "jain", "eggetarian"):
                     limits.setdefault("request_diet", inferred.diet)
+                if inferred.spice == "spicy":
+                    limits.setdefault("min_spice", 4)
             profile = transact(token, lambda s: tighten(s, excluded, limits))
             if (
-                re.search(r"allerg|\b(without|avoid|no|bina) ", re.sub(MILD, "", text))
+                re.search(r"allerg|\b(without|avoid|no|bina) |\b(nahi|mat)\b", re.sub(MILD, "", text))
                 and not excluded
                 and "bina pyaaz lahsun" not in text
             ):
@@ -288,7 +290,7 @@ async def chat(app, token, turn):
                     "Which ingredient should I exclude? Please check missing allergen data with the kitchen.",
                     "clarify",
                 )
-            if re.search(r"\b(make it|ek aur|swap it)\b", text):
+            if re.search(EDIT, text):
                 current = await call("view_cart")
                 if len(current["lines"]) != 1 or "swap" in text:
                     return reply("Which dish would you like to change?", "clarify")

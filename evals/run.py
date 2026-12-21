@@ -12,6 +12,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from api.app.agent.provider import usage
 from api.app.catalog import DATA, dishes, restaurants
 from api.app.db import engine
 from api.app.main import app
@@ -238,6 +239,7 @@ def summarize(suite, repeats, cases, rows):
         actions=dict(Counter(r["action"] for r in rows)),
         behaviours={k: f"{a}/{b}" for k, (a, b) in sorted(groups.items())},
         model=os.getenv("LLM_MODEL") or "none, deterministic parsing",
+        model_replies=dict(usage),
     )
 
 
@@ -262,6 +264,8 @@ if __name__ == "__main__":
         rows = [check(c, x) for _ in range(args.repeats) for x in cases]
     summary = summarize(args.suite, args.repeats, cases, rows)
     name = "latest" if official else args.suite
+    if os.getenv("LLM_MODEL"):
+        name += "-live"
     Path(f"evals/results/{name}.json").write_text(
         json.dumps(dict(summary=summary, rows=rows), indent=2)
     )

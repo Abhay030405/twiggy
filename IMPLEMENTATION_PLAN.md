@@ -12,7 +12,8 @@
 | Group orders, editable preferences | Working |
 | Backup, restore and role drill | Rehearsed locally |
 | Public HTTPS deployment, external monitoring, off-host backup | Needs a host and DNS |
-| Live model benchmark, Sarvam speech | Needs provider credentials |
+| Live model benchmark | Run once with Claude Sonnet 5.5, [recorded here](EVAL_LOG.md) |
+| Sarvam speech | Needs provider credentials |
 | OAuth, embedded MCP card | Deferred, first to cut in this plan |
 | Trigram venue suggestions, Argon2id, token scopes | Not started |
 

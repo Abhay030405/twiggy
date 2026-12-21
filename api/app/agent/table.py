@@ -45,6 +45,11 @@ def plain(text):
         r" under \1",
         text,
     )
+    text = re.sub(
+        r"(?:rs\.?|₹)?\s*(\d+) (?:rupees )?se (?:zyada|jyada|upar) (?:nahi|mat)\b",
+        r" max \1",
+        text,
+    )
     return re.sub(r"\bnon[ -]?veg(?:etarian)?\b", "non-veg", text)
 
 
@@ -77,6 +82,8 @@ def read(text, excluded, limits, query, saved, venue=""):
         ask("jain", "Jain")
     elif "non-veg" in text:
         ask("nonveg", "Non-veg")
+    elif diet == "eggetarian":
+        ask("eggs", "No meat or fish")
     elif diet:
         ask("veg", "Vegetarian")
     if query in ("", "dessert", "desserts") and re.search(
@@ -118,6 +125,9 @@ def judge(ask, d):
     elif kind == "veg":
         met = veg == "veg"
         note = {"veg": "Yes", "egg": "Contains egg"}.get(veg, "It’s non-veg")
+    elif kind == "eggs":
+        met = veg != "nonveg"
+        note = {"veg": "Vegetarian", "egg": "Contains egg"}.get(veg, "It’s non-veg")
     elif kind == "nonveg":
         met = veg == "nonveg"
         note = "Yes" if met else "It’s not meat or fish"
@@ -199,6 +209,7 @@ def filters(asks, skip=None):
                 "light": dict(spice_max=1),
                 "veg": dict(diet="veg"),
                 "jain": dict(diet="jain"),
+                "eggs": dict(diet="eggetarian"),
                 "sweet": dict(cuisine="Desserts"),
                 "dish": dict(query=a["value"]),
             }.get(a["kind"], {})
@@ -351,12 +362,16 @@ async def edit(call, text, focus, number, count):
     return None
 
 
+def refuses(text):
+    """“Nahi” alone stops an order. Inside a longer request it limits something."""
+    clear = r"\b(no thanks|stop|don['’]t order|do not order|order mat|mat (?:order|kar))"
+    short_no = len(text.split()) <= 4 and re.search(r"\b(nahi|mat)\b", text)
+    return text == "no" or bool(short_no or re.search(clear, text))
+
+
 async def shortcut(call, text, reply, table):
     """Fixed phrases that need no search. Returns None for anything else."""
-    refusing = re.search(
-        r"\b(no thanks|nahi|mat|stop|don['’]t order|do not order)\b", text
-    )
-    if refusing or text == "no":
+    if refuses(text):
         return reply("No problem. Nothing’s been ordered, and your bag is unchanged.")
     if re.search(r"^(?:yes|haan|confirm|place)\b|\border (?:kar|it|now)", text):
         basket = await call("view_cart")
@@ -428,12 +443,14 @@ async def respond(call, token, text, focus, reply, parse):
             limits["cap"] = min(limits.get("cap", 999999), inferred.max_total)
         if inferred.max_minutes:
             limits["max_eta"] = min(limits.get("max_eta", 999), inferred.max_minutes)
-        if inferred.diet in ("veg", "jain"):
+        if inferred.diet in ("veg", "jain", "eggetarian"):
             limits.setdefault("request_diet", inferred.diet)
+        if inferred.spice == "spicy":
+            limits.setdefault("min_spice", 4)
+    # The model can tell “no rush” from “no nuts”. The rules have to ask.
+    avoids = r"allerg|\b(without|avoid|bina) " + ("" if inferred else r"|\b(no |nahi|mat\b)")
     if (
-        re.search(
-            r"allerg|\b(without|avoid|no|bina) ", re.sub(parse["mild"], "", text)
-        )
+        re.search(avoids, re.sub(parse["mild"], "", text))
         and not excluded
         and "bina pyaaz lahsun" not in text
     ):
@@ -459,9 +476,15 @@ async def respond(call, token, text, focus, reply, parse):
     venue = next((v for v in VENUES if re.search(rf"\b{v}\b", craving)), "")
     craving = craving.replace(venue, "") if venue else craving
     query = subject(craving, parse["find"](craving))
-    if not query and inferred:
-        query = inferred.dish.lower()
     wording = text.replace(venue, "") if venue else text
+    wording = re.sub(r"\b(?:no|not|without) (?:sweets?|desserts?)\b", "", wording)
+    if inferred:
+        # “Anything but biryani” names a dish the rules would search for.
+        query = inferred.dish.lower()
+        if query in venue:
+            query = ""
+        if inferred.spice == "mild":
+            wording += " mild"
     asks = read(wording, excluded, limits, query, profile["allergens"], venue)
     if not excluded and all(a["kind"] == "no" for a in asks):
         return reply(

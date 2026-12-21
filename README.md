@@ -41,7 +41,7 @@ Invoke-RestMethod -Uri "$base/api/restaurants?query=dosa" -Headers $headers
 
 In MCP Inspector select Streamable HTTP and set the URL and bearer header. For Cursor, configure an HTTP server entry with a URL and the same private header. Use a bearer-capable bridge for desktop clients without custom headers. Never commit a real token. The server lists 14 tools. The [smoke client](scripts/mcp_smoke.py) exercises the eight required tools with a fresh simulated identity.
 
-The web agent sends tool calls to the mounted MCP endpoint through ASGI HTTP. It uses deterministic parsing by default. To enable optional structured extraction set `LLM_BASE_URL` to a trusted OpenAI-compatible base URL, `LLM_MODEL` and `PROVIDER_KEY` or `PROVIDER_KEY_FILE` in the API environment. Only enable this if sending chat requests to that provider is acceptable. The provider receives no placement tool. An external MCP client must obtain user consent itself.
+The web agent sends tool calls to the mounted MCP endpoint through ASGI HTTP. It uses deterministic parsing by default. To let a model read messier wording, copy the three `TRUEFOUNDRY_` names from [.env.example](.env.example) into `.env`, add your key and run `docker compose up -d api`. Compose passes them to the API as `LLM_BASE_URL`, `LLM_MODEL` and `PROVIDER_KEY`, and any OpenAI-compatible gateway works. If the model fails or takes too long, the built-in rules answer instead. Only enable this if sending chat requests to that provider is acceptable. The provider receives no placement tool. An external MCP client must obtain user consent itself.
 
 ## Reproduce the checks
 
@@ -71,18 +71,19 @@ docker compose --profile ops run --rm drill
 
 | Local check | Result on 21 December 2026 |
 |---|---|
-| Backend tests | 113 passed, including suggestion, property, concurrency, migration, event replay and group order tests |
+| Backend tests | 132 passed, including suggestion, property, concurrency, migration, event replay and group order tests |
 | Official requests | 120/120 attempts, 40/40 passed all three repeats |
 | Adversarial cases | 81/81 attempts, 27/27 passed all three repeats |
 | Hinglish cases | 45/45 attempts, 15/15 passed all three repeats |
-| Official task latency | Median 65.5 ms, p95 138 ms with the other checks running alongside, 2.225 first-turn tool calls on average |
+| Official task latency | Median 76 ms, p95 166 ms with the other checks running alongside, 2.225 first-turn tool calls on average |
+| With Claude Sonnet 5.5 | Official 40/40, adversarial 27/27, Hinglish 15/15, one run each. Messy wording 30/30 after fixes, against 11/30 for the rules alone. About 1.3 s and $0.004 a message |
 | Offline policy replay | 8,116 conflicts in 20,000 same-city pairs, zero admitted |
 | Browser | Chromium single and group orders, suggestions, voice input, cross-client edit, second confirmation, cancellation and phone layout passed |
 | MCP | SDK lifecycle passed |
 | Recovery | Dump restored with identical row counts. Runtime role could not change the schema |
 | Read latency | p95 196 ms for search and cart with 20 concurrent users over 25 seconds, no errors |
 
-The three suites exercise the headless conversation, which fills the cart and quotes it. The web app’s suggestion mode has its own backend and browser tests. These runs use deterministic parsing and no paid calls. They do not predict hidden-test success, live model quality or public network latency. Public HTTPS deployment, live providers and off-host backups still need a host and credentials. OAuth and the embedded MCP card are deferred. See the [evaluation log](EVAL_LOG.md) for failures and fixes.
+The three suites exercise the headless conversation, which fills the cart and quotes it. The web app’s suggestion mode has its own backend and browser tests. Apart from the Claude row, these runs use deterministic parsing and no paid calls. They do not predict hidden-test success or public network latency. To repeat the paid runs use `docker compose --profile live run --rm --build live-checks`. Public HTTPS deployment, a hosted speech provider and off-host backups still need a host and credentials. OAuth and the embedded MCP card are deferred. See the [evaluation log](EVAL_LOG.md) for failures and fixes.
 
 Food photos are in `web/public/photos/` with their [credits](web/public/photos/CREDITS.txt). Dishes without a photo of that same dish show their name instead.
 

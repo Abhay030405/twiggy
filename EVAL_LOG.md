@@ -44,6 +44,33 @@ The web app was rebuilt with a suggestion mode in `/api/chat`. The headless conv
 | Closing or leaving a group | Page crashed (found by hand in Chrome) | The leave receipt was stored as a group | `group.cjs` |
 | Searching “biryani” | Desserts from Biryani Express could rank above biryani | Dish and kitchen name matches ranked together | `test_dish_names_rank_before_restaurant_names` |
 
+## 21 December 2026 · Live model
+
+`tfy-managed/claude-sonnet-5-5` through the TrueFoundry gateway, low reasoning effort, strict JSON schema, 8 second timeout. Command: `docker compose --profile live run --rm --build live-checks`. One attempt per case, all suites at the same time. The model only extracts the search. Code still applies diet, allergens, limits and consent.
+
+| Suite | Passed | Unsafe lines | p50 | p95 |
+|---|---:|---:|---:|---:|
+| Official | 40/40 | 0 | 1,236 ms | 1,525 ms |
+| Adversarial | 27/27 | 0 | 1,232 ms | 2,444 ms |
+| Hinglish | 15/15 | 0 | 1,208 ms | 2,462 ms |
+| Messy wording, model | 30/30 | not scored | 1,334 ms | 1,727 ms maximum |
+| Messy wording, rules alone | 11/30 | not scored | 112 ms | 294 ms maximum |
+
+Two sampled messages used about 1,580 input and 60 output tokens and cost $0.0038 each, as reported by the gateway.
+
+**Read 30/30 with care.** `evals/wording.py` was written with these changes. The first 20 messages scored 18 before fixes, and one of the two misses was a wrong expectation in the test. Ten more were written after the prompt was tuned and scored 7 on first sight. All three misses were then fixed, so no unseen messages remain.
+
+The free checks were rerun on the same code: 132 tests, 120/120, 81/81, 45/45 and zero unsafe lines in the offline replay. All three browser suites passed through Caddy with the model on.
+
+| Case | Observed | Cause | Regression test |
+|---|---|---|---|
+| “ek aur”, “make it ten” | Asked for clarification | The model cannot see the cart, and its doubt overrode the rules | `test_edits_do_not_wait_for_the_model_to_understand_them` |
+| “veg dosa”, then an edit | Request diet could widen | A model answer of nonveg replaced it. The saved profile diet still applied. | `test_model_cannot_widen_a_diet` |
+| “No meat but eggs are ok” | Not enforced | Suggestions ignored that diet | `test_no_meat_but_eggs_is_kept` |
+| “200 se zyada nahi” | Treated as a refusal to order | “Nahi” anywhere stopped the request | `test_nahi_inside_a_request_is_a_limit_not_a_refusal` |
+| More than 20 portions | An allergy in the same message was lost | The whole answer was rejected | `test_an_impossible_amount_keeps_the_allergy` |
+| “No desserts” | Read as wanting something sweet | Negation ignored | `test_no_desserts_is_not_a_sweet_tooth` |
+
 ## 21 December 2026 · Dataset v1 on SQLite
 
 Application revision `e1eb021`. Windows, Python 3.12, ASGI HTTP, SQLite and deterministic parsing. Run `python -m evals.run --suite official --repeats 3` with no provider credentials. All 40 requests passed each of three attempts. Each run produced 17 confirmed orders, 16 refusals or no matches and 7 clarifications. Median elapsed task time was 32 ms, p95 was 109 ms, and mean first-turn MCP calls were 2.225. Model token count and provider spend were zero.

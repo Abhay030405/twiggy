@@ -27,7 +27,12 @@ services:
       db: {condition: service_healthy}
   api:
     build: {context: ., dockerfile: api/Dockerfile}
-    environment: *local
+    environment:
+      <<: *local
+      # Genie uses a model only when all three are set in .env.
+      LLM_BASE_URL: ${TRUEFOUNDRY_BASE_URL:-}
+      LLM_MODEL: ${TRUEFOUNDRY_MODEL:-}
+      PROVIDER_KEY: ${TRUEFOUNDRY_API_KEY:-}
     volumes:
       - ./data/restaurants.json:/srv/data/restaurants.json:ro
       - ./data/dishes.json:/srv/data/dishes.json:ro
@@ -38,7 +43,7 @@ services:
       interval: 5s
       retries: 10
   test-db:
-    profiles: [test, ops]
+    profiles: [test, ops, live]
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: twiggy
@@ -72,6 +77,17 @@ services:
       - ./data/dishes.json:/srv/data/dishes.json:ro
       - ./data/intents.json:/srv/data/intents.json:ro
     command: ["sh", "/srv/checks.sh"]
+  # The same suites with the real model. Every run makes paid calls.
+  live-checks:
+    extends: {service: checks}
+    profiles: [live]
+    environment:
+      LLM_BASE_URL: ${TRUEFOUNDRY_BASE_URL:-}
+      LLM_MODEL: ${TRUEFOUNDRY_MODEL:-}
+      PROVIDER_KEY: ${TRUEFOUNDRY_API_KEY:-}
+    volumes:
+      - ./scripts/live_checks.sh:/srv/live_checks.sh:ro
+    command: ["sh", "/srv/live_checks.sh"]
   # Rehearse backup, restore and database roles. Reads db, writes only to test-db.
   drill:
     profiles: [ops]
