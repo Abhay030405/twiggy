@@ -1,5 +1,26 @@
 # Twiggy Genie evaluation log
 
+## 21 December 2026 · Meal plans, price comparison and spending
+
+Rules only, on Docker PostgreSQL. The paid model runs below were not repeated. 185 backend tests and five browser suites passed, with the browser suites running at the same time.
+
+| Suite | Three runs | p50 / p95 |
+|---|---:|---:|
+| Official | 120/120 | 114 / 232 ms |
+| Adversarial | 81/81 | 143 / 223 ms |
+| Hinglish | 45/45 | 126 / 210 ms |
+
+In the supplied catalog, 1,643 of 2,775 dishes at open kitchens cost less at another open kitchen in the same city, for the same dish and size. The median saving is ₹71. This catalog is simulated, so it says nothing about real prices.
+
+Trying varied requests by hand found these. Each now has a test in `test_extras.py`.
+
+| Request | Observed | Cause |
+|---|---|---|
+| “Dinner for 5, vegan” | Suggested a chicken dish | The word was ignored. It now means vegetarian with no listed dairy or egg |
+| “Dinner for 4, halal” | Would have been ignored | Kitchens don’t publish it, so Genie now says so |
+| “Biryani for 4 people” | Four desserts, as no open kitchen there makes biryani | Naming any dish had allowed desserts |
+| “Compare prices” | Compared fried rice | “Prices” contains “rice” |
+
 ## 21 December 2026 · Chat checkout on Docker PostgreSQL
 
 PostgreSQL 16 with migration 003, same commands as the earlier Docker runs. Rules-based and live-model results are separate.

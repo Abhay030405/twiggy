@@ -14,6 +14,7 @@ from ..db import transact
 from ..mcp_server import contracts as out
 from ..mcp_server import delegation
 from ..policy import ALIASES, normalize
+from . import extras
 from .provider import interpret
 from .router import COMMAND, REVIEW, SWAP, YES, approve, history, replace
 from .table import refuses, respond
@@ -247,6 +248,20 @@ async def chat(app, token, turn, emit=lambda *_: None, lease=None, checkpoint=No
                     "clarify",
                 )
 
+        if turn.web and turn.reply_to:
+            shown = await asyncio.to_thread(
+                history, token, turn.conversation_id, turn.reply_to
+            )
+            planned = shown[0].get("plan") if shown else None
+            if planned and refuses(text):
+                return reply("No problem. Your bag is unchanged.")
+            # Yes to a plan fills the bag. Ordering it still needs its own yes.
+            if planned and text in extras.ACCEPT | extras.REPLACE:
+                problem = await extras.accept(
+                    call, planned, text in extras.REPLACE, reply
+                )
+                return problem or await review("Added the whole meal. ")
+
         if not turn.suggest and (text in YES or refuses(text)):
             decline = refuses(text)
             decision = (
@@ -334,6 +349,25 @@ async def chat(app, token, turn, emit=lambda *_: None, lease=None, checkpoint=No
             return reply(
                 "Please review your bag and reply with just yes to confirm.", "clarify"
             )
+        if turn.web and not turn.readonly:
+            if extras.SPENT.search(text):
+                return await extras.spending(call, reply)
+            if extras.CHEAPER.search(text):
+                return await extras.cheaper(call, text, turn.focus, reply, named_dish)
+            if size := extras.party(text, COUNT, number):
+                return await extras.meal(
+                    call,
+                    text,
+                    size,
+                    reply,
+                    dict(
+                        extract=extract,
+                        find=named_dish,
+                        number=number,
+                        count=COUNT,
+                        mild=MILD,
+                    ),
+                )
         if turn.suggest or (turn.web and not COMMAND.search(text)):
             if turn.web and re.search(EDIT, text) and not turn.focus:
                 current = await call("view_cart")

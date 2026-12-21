@@ -102,6 +102,32 @@ export type Table = {
   why?: string;
   left_out?: string | null;
 };
+export type MealPlan = {
+  restaurant: string;
+  items: { dish: Dish; quantity: number; people: string[] }[];
+  total: number;
+  per_person: number;
+  eta: number;
+  unlisted: string[];
+  size: number;
+  /** Set when the bag already holds something else. */
+  replaces?: boolean;
+};
+export type Comparison = {
+  dish: Dish;
+  others: Dish[];
+  compared: number;
+  saving: number;
+};
+export type Spending = {
+  month: string;
+  total: number;
+  orders: number;
+  average: number;
+  budget: number;
+  over_budget: number;
+  top_dish: string | null;
+};
 export type Reply = { message: string; action: string; table?: Table };
 
 const messages: Record<string, string> = {

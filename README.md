@@ -24,6 +24,9 @@ The [home page](http://localhost:8080/) lets you filter the live menu, ask Genie
 3. Follow the simulated delivery in chat or open the order page to cancel before preparation starts. The server derives stages from saved timestamps, including after restarts.
 4. Use **Account** for registration, sign-in or a seven-day token linked to the same cart. The city button edits diet, exclusions, budget and city in place. **Orders** lists your usual and past orders. Changing city empties the bag. Registration starts a new saved account with the selected preferences. Guest history does not transfer.
 5. Start a **group order**, share the invite link and let up to 20 people in the same city add dishes from one restaurant for two hours. Each person's own diet and allergens apply to their lines. The host locks the group, reviews a quote and places one order. Totals above ₹2,000 need a second confirmation.
+6. **Plan one meal for everyone.** Ask Genie “Dinner for 5 under ₹1500, 2 veg, 1 jain, no peanuts”. It picks one kitchen and one dish per person, within the total. An allergy mentioned here keeps that allergen out of every dish and is not saved to your account. Your own saved diet and allergies also apply to every dish. Say “add it” to fill the bag, then confirm the order as usual.
+7. **Compare prices.** A dish page shows when another open kitchen in your city sells the same dish and size for less. Or ask Genie “is it cheaper anywhere else?”.
+8. **See your spending.** Ask “how much have I spent this month?” or open **Orders**.
 
 Voice uses browser dictation if supported. The transcript lands in the message box for you to edit and send. Turn on **Read replies aloud** in Genie to hear new answers. Stop or replay speech without sending a message. Your browser may use an external speech service. “Suggest” ranks dishes by meal time. “My usual” looks up prior orders. For optional city weather set `WEATHER_ENABLED=1` on the API. Weather uses [Open-Meteo](https://open-meteo.com/).
 
@@ -39,7 +42,7 @@ $headers = @{Authorization = "Bearer $($session.token)"}
 Invoke-RestMethod -Uri "$base/api/restaurants?query=dosa" -Headers $headers
 ```
 
-In MCP Inspector select Streamable HTTP and set the URL and bearer header. For Cursor, configure an HTTP server entry with a URL and the same private header. Use a bearer-capable bridge for desktop clients without custom headers. Never commit a real token. All 15 tools publish typed output schemas. The new `replace_cart_item` takes `source_dish_id`, `replacement_dish_id` and the `expected_version` from `view_cart`. The [smoke client](scripts/mcp_smoke.py) exercises the eight required tools with a fresh simulated identity.
+In MCP Inspector select Streamable HTTP and set the URL and bearer header. For Cursor, configure an HTTP server entry with a URL and the same private header. Use a bearer-capable bridge for desktop clients without custom headers. Never commit a real token. All 19 tools publish typed output schemas. `plan_meal` takes a list of `people`, each with their own `diet` and `allergens`, and changes nothing. `fill_cart` adds its dishes in one step or not at all. `compare_prices` and `get_spending` only read. The new `replace_cart_item` takes `source_dish_id`, `replacement_dish_id` and the `expected_version` from `view_cart`. The [smoke client](scripts/mcp_smoke.py) exercises the eight required tools with a fresh simulated identity.
 
 For web turns send `POST /api/chat` with `text`, a stable `turn_id`, `web: true` and a per-tab `conversation_id`. For each approval set `reply_to` to the exact preview or second prompt’s `turn_id`. Use a fresh turn ID for each user action and reuse the original payload for transport retries. A bare yes cannot authorize the account’s latest quote. Set `Accept: text/event-stream` for incremental tool and text events, followed by the complete `final` reply. JSON remains the default. Session-bound replies are recoverable via `GET /api/chat/{conversation_id}`. Delivery updates use the existing `GET /api/events` subscription.
 
@@ -73,14 +76,14 @@ docker compose --profile ops run --rm drill
 
 | Local check | Result on 21 December 2026 |
 |---|---|
-| Backend tests | 145 passed, including chat checkout, swap, typed output, suggestion, property, concurrency, migration, event replay and group order tests |
+| Backend tests | 185 passed, including meal plans, price comparison, spending, chat checkout, swap, typed output, suggestion, property, concurrency, migration, event replay and group order tests |
 | Official requests | 120/120 attempts, 40/40 passed all three repeats |
 | Adversarial cases | 81/81 attempts, 27/27 passed all three repeats |
 | Hinglish cases | 45/45 attempts, 15/15 passed all three repeats |
-| Official task latency | Median 80 ms, p95 174 ms with the other checks running alongside, 2.225 first-turn tool calls on average |
+| Official task latency | Median 114 ms, p95 232 ms with the other checks running alongside, 2.225 first-turn tool calls on average |
 | With Claude Sonnet 5.5 | Official 40/40, adversarial 27/27, Hinglish 15/15, one run each. Messy wording 30/30 after fixes, against 11/30 for the rules alone. About 1.3 s and $0.004 a message |
 | Offline policy replay | 8,116 conflicts in 20,000 same-city pairs, zero admitted |
-| Browser | Chromium chat orders with swap, live tool calls, tracking and simulated speech, single and group orders, suggestions, voice input, cross-client edit, second confirmation, cancellation and phone layout passed |
+| Browser | Chromium meal plans, price comparison, spending, chat orders with swap, live tool calls, tracking and simulated speech, single and group orders, suggestions, voice input, cross-client edit, second confirmation, cancellation and phone layout passed |
 | MCP | SDK lifecycle passed |
 | Recovery | Dump restored with identical row counts. Runtime role could not change the schema |
 | Read latency | p95 216 ms for search and cart with 20 concurrent users over 25 seconds, no errors |

@@ -1,11 +1,28 @@
 "use client";
+import { useEffect, useState } from "react";
+import { api, type Comparison } from "../lib/api";
 import { allergens, heat, inr, km, photo, short } from "../lib/dish";
 import { Dialog, Diet, Note, Stepper } from "../ui/parts";
 import { useTwiggy } from "./store";
 
 export function DishSheet() {
   const { sheet: d, openSheet, quantity, step, picking, kitchens } = useTwiggy();
+  const [deal, setDeal] = useState<Comparison | null>(null);
+  const id = d?.id;
+  useEffect(() => {
+    setDeal(null);
+    if (!id || picking) return;
+    let current = true;
+    // A price check is a bonus. The dish still shows if it fails.
+    api<Comparison>("tools/compare_prices", { dish_id: id })
+      .then((found) => current && setDeal(found))
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [id, picking]);
   if (!d) return null;
+  const cheaper = deal?.dish.id === d.id && deal.saving ? deal.others[0] : null;
   const close = () => openSheet(null);
   const src = photo(d);
   const listed = d.allergens.length > 0;
@@ -65,6 +82,14 @@ export function DishSheet() {
             ? "That’s everything this kitchen has listed. Preparation may involve others."
             : "That means the information is missing, not that the dish is allergen-free. Ask the kitchen if it matters."}
         </Note>
+        {cheaper && (
+          <button className="deal" onClick={() => openSheet(cheaper)}>
+            <b className="b">Same dish, {inr(deal!.saving)} less</b>
+            <span className="num">
+              {inr(cheaper.price)} at {cheaper.restaurant}, {cheaper.eta} min
+            </span>
+          </button>
+        )}
         <div className="row between" style={{ marginTop: "auto" }}>
           <strong className="d2 num">{inr(d.price)}</strong>
           {quantity(d.id) ? (

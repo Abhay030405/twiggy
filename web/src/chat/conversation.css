@@ -93,6 +93,26 @@
 .chatTimeline [aria-current] {
   font-weight: 700;
 }
+.planRows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.planRows button {
+  display: grid;
+  gap: 2px;
+  min-height: 44px;
+  text-align: left;
+}
+.planRows .soft {
+  font-size: 15px;
+}
+.mealPlan .receiptLine {
+  padding: 5px 0;
+}
+.planAsk .link {
+  text-align: left;
+}
 @media (max-width: 540px) {
   .genieReceipt {
     gap: 14px;

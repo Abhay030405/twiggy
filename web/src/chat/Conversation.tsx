@@ -20,6 +20,10 @@ const verbs: Record<string, string> = {
   track_order: "Track order",
   get_usual: "Find usual",
   get_suggestions: "Find ideas",
+  plan_meal: "Plan the meal",
+  fill_cart: "Add the meal",
+  compare_prices: "Compare kitchens",
+  get_spending: "Add up orders",
 };
 export function Tools({
   calls,

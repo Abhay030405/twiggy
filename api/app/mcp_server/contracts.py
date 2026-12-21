@@ -162,6 +162,59 @@ class Group(Record):
     order: None
 
 
+class Eater(BaseModel):
+    """Someone sharing the meal."""
+
+    name: str = Field(default="", max_length=40)
+    diet: Literal["nonveg", "veg", "jain", "eggetarian"] = "nonveg"
+    allergens: list[str] = Field(default_factory=list, max_length=20)
+
+
+class Item(BaseModel):
+    dish_id: str
+    quantity: int = Field(default=1, ge=1, le=20)
+
+
+class PlanItem(Record):
+    dish: Dish
+    quantity: int = Field(ge=1, le=20)
+    people: list[str]
+
+
+class Plan(Record):
+    restaurant: str
+    restaurant_id: str
+    items: list[PlanItem]
+    total: int
+    per_person: int
+    eta: int
+    # Dishes whose kitchen lists no allergens, when somebody has one.
+    unlisted: list[str]
+
+
+class PlanError(Record):
+    code: Literal["NO_PLAN", "UNKNOWN_ALLERGEN"]
+    # What the cheapest suitable kitchen would cost, if money was the only problem.
+    cheapest: int | None = None
+
+
+class Comparison(Record):
+    dish: Dish
+    others: list[Dish]
+    compared: int
+    saving: int
+
+
+class Spending(Record):
+    month: str
+    total: int
+    orders: int
+    average: int
+    budget: int
+    over_budget: int
+    top_dish: str | None
+
+
 class Missing(Record):
     code: Literal["NOT_FOUND"]
 
@@ -203,6 +256,14 @@ class Result(RootModel):
 
 class MenuResult(Result):
     root: Menu | Missing
+
+
+class PlanResult(Result):
+    root: Plan | PlanError
+
+
+class ComparisonResult(Result):
+    root: Comparison | Missing
 
 
 class EditResult(Result):

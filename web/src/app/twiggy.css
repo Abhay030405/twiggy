@@ -64,6 +64,7 @@ body{margin:0}
 .qty{justify-self:start;align-self:flex-start;display:inline-grid;grid-template-columns:44px 30px 44px;align-items:center;text-align:center;border:1.5px solid var(--line);border-radius:8px;height:44px;background:var(--paper)}
 .tw .qty button{height:41px;text-align:center;font-size:22px;line-height:1;border-radius:6px}.tw .qty button:hover{background:var(--sage)}
 .sum{border-top:2px solid var(--ink);padding-top:14px;display:grid;gap:6px}
+.deal{display:flex;justify-content:space-between;flex-wrap:wrap;gap:2px 14px;min-height:44px;padding:12px 14px;background:var(--sage);border-radius:8px;text-align:left;font-size:16px}
 .note{display:flex;gap:10px;font-size:15px;line-height:1.4;padding:12px 14px;background:var(--sage-l);border-radius:8px}
 .note.warn{background:#FBEFD3}.note.red{background:var(--blush)}
 .note svg{flex:none;margin-top:1px}

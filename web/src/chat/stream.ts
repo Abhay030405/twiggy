@@ -1,10 +1,18 @@
-import { api, type Reply, type Quote, type Cart, type Order } from "../lib/api";
+import {
+  api,
+  type Reply,
+  type Quote,
+  type Cart,
+  type Order,
+  type MealPlan,
+} from "../lib/api";
 export type Trace = { tool: string; ms?: number; outcome?: number | string };
 export type Answer = Reply & {
   turn_id: string;
   trace: Trace[];
   quote?: Quote & Cart & { deliver_to: string };
   order?: Order;
+  plan?: MealPlan;
   choice?: { ids: string[]; version: number };
 };
 export type RequestTurn = {

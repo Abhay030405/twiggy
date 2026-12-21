@@ -135,7 +135,7 @@ export function useChat() {
       conversation_id: conversation.current,
       focus: choice ?? shown?.dish.id ?? null,
       choice_id: choice ? latest?.turn_id : undefined,
-      reply_to: latest?.quote ? latest.turn_id : undefined,
+      reply_to: latest?.quote || latest?.plan ? latest.turn_id : undefined,
       order_id: lastOrder?.order_id,
     });
   }

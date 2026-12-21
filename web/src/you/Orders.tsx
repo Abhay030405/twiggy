@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { api, type Dish, type Order } from "../lib/api";
+import { api, type Dish, type Order, type Spending } from "../lib/api";
 import { inr } from "../lib/dish";
 import { useTwiggy } from "../order/store";
 import { Allergens, Picture, YouTabs } from "../ui/parts";
@@ -26,25 +26,28 @@ export function Orders() {
   const { state, go, again, quantity, step, say } = useTwiggy();
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [usual, setUsual] = useState<Dish | null>(null);
+  const [spent, setSpent] = useState<Spending | null>(null);
   const latest = state.order && state.order.order_id + state.order.status;
-  const { diet, allergens, city } = state.profile;
+  const { diet, allergens, city, budget } = state.profile;
   useEffect(() => {
     let current = true;
     Promise.all([
       api<{ orders: Order[] }>("orders"),
       api<{ dishes: Dish[] }>("tools/get_usual", {}),
+      api<Spending>("tools/get_spending", {}),
     ])
-      .then(([a, b]) => {
+      .then(([a, b, c]) => {
         if (!current) return;
         setOrders(a.orders);
         setUsual(b.dishes[0] ?? null);
+        setSpent(c);
       })
       .catch((e) => current && say(e.message, true));
     return () => {
       current = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [latest, diet, city, allergens.join()]);
+  }, [latest, diet, city, budget, allergens.join()]);
 
   const times = (orders ?? []).filter(
     (o) =>
@@ -102,6 +105,27 @@ export function Orders() {
         )}
         {!orders && <p className="lead">Looking up your orders…</p>}
       </section>
+      {!!spent?.orders && (
+        <section className="col g16" aria-label="Spending this month">
+          <h2 className="d2">Your {spent.month} so far</h2>
+          <dl className="facts" style={{ maxWidth: 900 }}>
+            <div>
+              <dt>Spent</dt>
+              <dd className="num">{inr(spent.total)}</dd>
+            </div>
+            <div>
+              <dt>Average order</dt>
+              <dd className="num">{inr(spent.average)}</dd>
+            </div>
+            <div>
+              <dt>Above your {inr(spent.budget)} budget</dt>
+              <dd className="num">
+                {spent.over_budget} of {spent.orders}
+              </dd>
+            </div>
+          </dl>
+        </section>
+      )}
       {!!orders?.length && (
         <section className="col g16">
           <h2 className="d2">Past orders</h2>

@@ -89,7 +89,7 @@ REST routes below are proposed. Preserve exact required MCP names. Generate both
 | `track_order` | `GET /orders/{id}` | order_id, default latest owned order → timeline and remaining minutes |
 | `cancel_order` | `POST /orders/{id}/cancel` | order_id, reason → cancelled or too late |
 
-Add `update_cart_item`, `clear_cart` and `get_profile` first. Add `get_usual`, `get_suggestions` and `create_group_order` with their features. Group joining, editing and checkout are web endpoints under `/api/groups`. Accept case-insensitive catalog IDs after canonicalization. Treat opaque tokens and confirmation IDs as case-sensitive. Bound response sizes and include a continuation cursor where needed.
+Add `update_cart_item`, `clear_cart` and `get_profile` first. Add `get_usual`, `get_suggestions` and `create_group_order` with their features. `plan_meal` and `compare_prices` read the catalog in `api/app/catalog/plan.py`, and `get_spending` reads the owner's orders. `fill_cart` applies the same policy to each dish on a copy of the bag, then saves all of it or none. In web chat a yes to a plan only fills the bag. Placement still needs its own approval. Group joining, editing and checkout are web endpoints under `/api/groups`. Accept case-insensitive catalog IDs after canonicalization. Treat opaque tokens and confirmation IDs as case-sensitive. Bound response sizes and include a continuation cursor where needed.
 
 A blocked command returns a stable code, a human explanation and a next action. Example for an illustrative request with no eligible substitutes in that restaurant:
 

@@ -1,10 +1,13 @@
 import os
 import secrets
 import time
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 from ..catalog import dishes, restaurants
 from ..policy import violations
 
+IST = timezone(timedelta(hours=5, minutes=30))
 SPEED = float(os.getenv("SIM_SPEED", "1"))
 if SPEED <= 0:
     raise ValueError("SIM_SPEED must be positive")
@@ -55,12 +58,41 @@ def status(order):
     return dict(order, status="CANCELLED" if order.get("cancelled") else current)
 
 
+def spending(s):
+    """This calendar month in India. Cancelled orders cost nothing."""
+    now = datetime.now(IST)
+    placed = [
+        o
+        for o in s["orders"].values()
+        if not o.get("cancelled")
+        and datetime.fromtimestamp(o["timeline"]["PLACED"], IST).strftime("%Y%m")
+        == now.strftime("%Y%m")
+    ]
+    total = sum(o["total"] for o in placed)
+    counts = {}
+    for o in placed:
+        for line in o["lines"]:
+            counts[line["name"]] = counts.get(line["name"], 0) + line["quantity"]
+    budget = s["profile"]["budget"]
+    return dict(
+        month=now.strftime("%B"),
+        total=total,
+        orders=len(placed),
+        average=round(total / len(placed)) if placed else 0,
+        budget=budget,
+        over_budget=sum(o["total"] > budget for o in placed),
+        top_dish=max(counts, key=counts.get, default=None),
+    )
+
+
 def run(s, tool, a):
     p = s["profile"]
     if tool == "get_profile":
         return p
     if tool == "view_cart":
         return cart(s)
+    if tool == "get_spending":
+        return spending(s)
     if tool == "get_usual":
         scores = {}
         for order in s["orders"].values():
@@ -162,6 +194,24 @@ def run(s, tool, a):
             if reasons:
                 return dict(code="BLOCKED", reasons=reasons)
         s.update(cart=items, version=s["version"] + 1, quote=None)
+        return cart(s)
+    if tool == "fill_cart":
+        # Work on a copy, so the bag gets every dish or stays as it was.
+        items = {} if a.replace_bag else s["cart"].copy()
+        draft = dict(s, cart=items, profile=dict(p))
+        if not items:
+            release(draft["profile"])
+        for item in a.items:
+            args = SimpleNamespace(dish_id=item.dish_id, quantity=item.quantity)
+            result = run(draft, "add_to_cart", args)
+            if "code" in result:
+                return result
+        s.update(
+            cart=draft["cart"],
+            profile=draft["profile"],
+            version=s["version"] + 1,
+            quote=None,
+        )
         return cart(s)
     if tool in ("add_to_cart", "update_cart_item", "clear_cart"):
         items = s["cart"].copy()

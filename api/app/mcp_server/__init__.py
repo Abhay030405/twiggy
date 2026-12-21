@@ -42,6 +42,7 @@ def execute(name, args):
         "get_menu",
         "track_order",
         "get_usual",
+        "get_spending",
     }
 
     def command(s):
@@ -116,6 +117,37 @@ def get_suggestions() -> out.Suggestions:
 
 
 @tool
+def plan_meal(
+    people: Annotated[list[out.Eater], Field(min_length=1, max_length=20)],
+    query: Annotated[str, Field(max_length=80)] = "",
+    max_total: Annotated[int, Field(ge=1)] = 999999,
+    max_minutes: Annotated[int, Field(ge=1)] = 999,
+    spice_min: Annotated[int, Field(ge=0, le=5)] = 0,
+    spice_max: Annotated[int, Field(ge=0, le=5)] = 5,
+) -> out.PlanResult:
+    """Plan one dish per person from one kitchen, within a total budget. Each person can
+    have their own diet and allergens. Changes nothing: use fill_cart to add the plan."""
+    from ..catalog.plan import plan
+
+    profile = execute("get_profile", {})
+    return plan(profile, people, query, max_total, max_minutes, (spice_min, spice_max))
+
+
+@tool
+def compare_prices(dish_id: str) -> out.ComparisonResult:
+    """Find the same dish and size at other open kitchens in your city, cheapest first."""
+    from ..catalog.plan import compare
+
+    return compare(execute("get_profile", {}), dish_id)
+
+
+@tool
+def get_spending() -> out.Spending:
+    """Summarise this month's orders against your usual budget."""
+    return execute("get_spending", {})
+
+
+@tool
 def get_usual() -> out.Usual:
     """Find recent, frequently ordered dishes still eligible under the current profile."""
     return execute("get_usual", locals())
@@ -141,6 +173,15 @@ def update_cart_item(
 ) -> out.EditResult:
     """Set an existing line quantity. Zero removes it."""
     return execute("update_cart_item", locals())
+
+
+@tool
+def fill_cart(
+    items: Annotated[list[out.Item], Field(min_length=1, max_length=25)],
+    replace_bag: bool = False,
+) -> out.EditResult:
+    """Add several dishes from one kitchen, all or nothing. Ask before replacing a bag."""
+    return execute("fill_cart", locals())
 
 
 @tool

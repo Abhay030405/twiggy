@@ -7,6 +7,7 @@ import { calm, useTwiggy } from "../order/store";
 import { Mic, Up } from "../ui/icons";
 import { Allergens, Stepper } from "../ui/parts";
 import { Conversation, ChatBag, SpeechControls } from "./Conversation";
+import { MealPlan } from "./MealPlan";
 import type { Chat } from "./useChat";
 
 const moods = [
@@ -68,7 +69,7 @@ export function Genie({ chat }: { chat: Chat }) {
     if (innerWidth < 1100)
       window.scrollTo({
         top:
-          answer?.table || answer?.quote
+          answer?.table || answer?.quote || answer?.plan
             ? 0
             : document.documentElement.scrollHeight,
         behavior: calm() ? "auto" : "smooth",
@@ -107,7 +108,7 @@ export function Genie({ chat }: { chat: Chat }) {
     : [];
   const count = state.cart.lines.reduce((n, d) => n + d.quantity, 0);
   const hints = shown
-    ? ["Make it two", "Kuch meetha", "My usual"]
+    ? ["Make it two", "Cheaper anywhere else?", "My usual"]
     : ["Kuch meetha", "Something light, jain", "My usual"];
   return (
     <main
@@ -130,6 +131,19 @@ export function Genie({ chat }: { chat: Chat }) {
               Say it however it comes out. A craving, a budget, who’s eating,
               what to leave out. Hinglish chalega.
             </p>
+            <div className="planAsk">
+              <button
+                className="link"
+                onClick={() => {
+                  setDraft(
+                    "Dinner for 5 under ₹1500, 2 veg, 1 jain, no peanuts",
+                  );
+                  input.current?.focus();
+                }}
+              >
+                Feeding a group? Plan one meal for everyone
+              </button>
+            </div>
             {!untouched(filters) && (
               <div className="carry">
                 <span>Still with you from Browse: {from.join(", ")}</span>
@@ -183,7 +197,10 @@ export function Genie({ chat }: { chat: Chat }) {
             </div>
           </div>
         )}
-        {!fresh && quiet && !table && <ChatBag chat={chat} />}
+        {quiet && chat.latest?.plan && <MealPlan chat={chat} />}
+        {!fresh && quiet && !table && !chat.latest?.plan && (
+          <ChatBag chat={chat} />
+        )}
         {quiet && shown && <Pick key={shown.dish.id} option={shown} />}
         {quiet && table && !shown && (
           <div className="pick">
@@ -245,7 +262,9 @@ export function Genie({ chat }: { chat: Chat }) {
             </button>
           </div>
         )}
-        {!fresh && quiet && !chat.latest?.quote && !chat.latest?.order && (
+        {!fresh && quiet && !chat.latest?.quote &&
+          !chat.latest?.plan &&
+          !chat.latest?.order && (
           <div className="hints">
             {hints.map((h) => (
               <button key={h} className="link sm" onClick={() => say(h)}>
