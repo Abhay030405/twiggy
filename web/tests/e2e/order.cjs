@@ -64,9 +64,9 @@ const url = process.env.BASE_URL || "http://127.0.0.1:8080";
     await button("Send").click();
     await p.getByText("Done: 2 ×").waitFor();
     assert.equal((await state()).cart.lines[0].quantity, 2);
-    await p.getByLabel("Message Genie").fill("yes, order it");
+    await p.getByLabel("Message Genie").fill("no");
     await button("Send").click();
-    await p.getByText("I can’t place it from here.").waitFor();
+    await p.getByText("stopped checkout.", { exact: false }).waitFor();
     assert.equal((await state()).order, null);
 
     // Speech fills the message box and is never sent on its own.
@@ -140,7 +140,9 @@ const url = process.env.BASE_URL || "http://127.0.0.1:8080";
 
     await button("Cancel order").click();
     await button("Yes, cancel it").click();
-    const cancelled = p.getByRole("heading", { name: "Your order is cancelled" });
+    const cancelled = p.getByRole("heading", {
+      name: "Your order is cancelled",
+    });
     await cancelled.waitFor();
     await p.reload();
     await cancelled.waitFor();

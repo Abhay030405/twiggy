@@ -105,7 +105,11 @@ function launch(target: EventTarget | null | undefined, dish: Dish) {
   };
 }
 
-type Clash = { name: string; restaurant: string; lines: Pick<Line, "id" | "quantity">[] };
+type Clash = {
+  name: string;
+  restaurant: string;
+  lines: Pick<Line, "id" | "quantity">[];
+};
 type Undo = { name: string; id: string; quantity: number };
 
 function useStore(landing: boolean) {
@@ -118,11 +122,20 @@ function useStore(landing: boolean) {
   const [lead, setLead] = useState<Dish | null>(null);
   const [clash, setClash] = useState<Clash | null>(null);
   const [undo, setUndo] = useState<Undo | null>(null);
-  const [notice, setNotice] = useState<{ text: string; bad: boolean } | null>(null);
+  const [notice, setNotice] = useState<{ text: string; bad: boolean } | null>(
+    null,
+  );
   const [offline, setOffline] = useState(false);
   const [down, setDown] = useState("");
   const [picking, setPicking] = useState(false);
   const [invite, setInvite] = useState("");
+  const [updates, setUpdates] = useState<
+    Record<
+      string,
+      { seq: number; status: import("../lib/api").Order["status"] }
+    >
+  >({});
+  const [streamRevision, reconnect] = useState(0);
   const [session, renew] = useState(0);
   const live = useRef<ServerState | null>(null);
   const chain = useRef<Promise<unknown>>(Promise.resolve());
@@ -162,18 +175,21 @@ function useStore(landing: boolean) {
     [load, say],
   );
 
-  const go = useCallback((screen: Screen, id = "") => {
-    openBag(false);
-    openSheet(null);
-    const path = "/" + screen + (id ? "/" + encodeURIComponent(id) : "");
-    if (landing) location.assign("/order/#" + path);
-    else location.hash = path;
-  }, [landing]);
+  const go = useCallback(
+    (screen: Screen, id = "") => {
+      openBag(false);
+      openSheet(null);
+      const path = "/" + screen + (id ? "/" + encodeURIComponent(id) : "");
+      if (landing) location.assign("/order/#" + path);
+      else location.hash = path;
+    },
+    [landing],
+  );
 
   // Screens live in the URL fragment, so Back, refresh and links work.
   useEffect(() => {
     if (landing) {
-      setRoute({screen:"browse",id:""});
+      setRoute({ screen: "browse", id: "" });
       return;
     }
     const follow = () => {
@@ -220,12 +236,27 @@ function useStore(landing: boolean) {
   // Follow changes from other tabs, assistants and the kitchen.
   useEffect(() => {
     if (!session) return;
+    setUpdates({});
     let stream: EventSource;
     let retry: ReturnType<typeof setTimeout>;
     let closed = false;
     const connect = () => {
       stream = new EventSource("/api/events");
-      stream.onopen = () => setOffline(false);
+      stream.onopen = () => {
+        // The connection can drop while this event is on its way.
+        setOffline(!navigator.onLine);
+        reconnect((n) => n + 1);
+      };
+      stream.addEventListener("order-status", (e) => {
+        if (closed) return;
+        const { order_id, status } = JSON.parse(e.data);
+        const seq = Number(e.lastEventId);
+        setUpdates((prev) =>
+          prev[order_id]?.seq >= seq
+            ? prev
+            : { ...prev, [order_id]: { status, seq } },
+        );
+      });
       stream.addEventListener("state", (e) => {
         // A local change is on its way and will carry a newer answer.
         if (!waiting.current) commit(JSON.parse(e.data));
@@ -233,6 +264,8 @@ function useStore(landing: boolean) {
       stream.addEventListener("signed-out", () => {
         closed = true;
         stream.close();
+        setUpdates({});
+        renew(0);
         say("You were signed out. Reload to start again.", true);
       });
       stream.onerror = () => {
@@ -251,6 +284,7 @@ function useStore(landing: boolean) {
     };
     addEventListener("offline", lost);
     addEventListener("online", back);
+    if (!navigator.onLine) lost();
     return () => {
       closed = true;
       stream.close();
@@ -309,7 +343,11 @@ function useStore(landing: boolean) {
       }
       const { lines } = now.cart;
       const had = lines.find((d) => d.id === dish.id)?.quantity ?? 0;
-      if (!had && lines.length && lines[0].restaurant_id !== dish.restaurant_id) {
+      if (
+        !had &&
+        lines.length &&
+        lines[0].restaurant_id !== dish.restaurant_id
+      ) {
         openSheet(null);
         setClash({
           name: dish.name,
@@ -332,7 +370,8 @@ function useStore(landing: boolean) {
   }
   const refill = (lines: Clash["lines"], clear: boolean) =>
     run(async () => {
-      if (clear) commit({ cart: await api<Cart>("tools/clear_cart", {}), quote: null });
+      if (clear)
+        commit({ cart: await api<Cart>("tools/clear_cart", {}), quote: null });
       for (const d of lines)
         commit({
           cart: await api<Cart>("tools/add_to_cart", {
@@ -389,13 +428,22 @@ function useStore(landing: boolean) {
     step,
     refill,
     again,
+    session,
+    updates,
+    streamRevision,
     renew: () => renew((n) => n + 1),
   };
 }
 
 export type Store = ReturnType<typeof useStore>;
 const Context = createContext<Store | null>(null);
-export function StoreProvider({ children, landing = false }: { children: ReactNode; landing?: boolean }) {
+export function StoreProvider({
+  children,
+  landing = false,
+}: {
+  children: ReactNode;
+  landing?: boolean;
+}) {
   return <Context value={useStore(landing)}>{children}</Context>;
 }
 export const useTwiggy = () => useContext(Context) as Store;

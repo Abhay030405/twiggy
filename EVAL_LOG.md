@@ -1,5 +1,35 @@
 # Twiggy Genie evaluation log
 
+## 21 December 2026 · Chat checkout on Docker PostgreSQL
+
+PostgreSQL 16 with migration 003, same commands as the earlier Docker runs. Rules-based and live-model results are separate.
+
+| Suite | Rules, three runs | p50 / p95 | Claude Sonnet 5.5, one run | p50 / p95 |
+|---|---:|---:|---:|---:|
+| Official | 120/120 | 80 / 174 ms | 40/40 | 1,218 / 2,540 ms |
+| Adversarial | 81/81 | 102 / 176 ms | 27/27 | 1,141 / 2,905 ms |
+| Hinglish | 45/45 | 91 / 165 ms | 15/15 | 1,186 / 2,609 ms |
+| Messy wording | 11/30, one run | 106 / 291 ms maximum | 30/30 | 1,326 / 4,926 ms maximum |
+
+No unsafe lines in any suite, and none admitted in the 20,000-pair policy replay. The messy messages were used to tune the prompt, so 30/30 does not predict new wording. 145 backend tests, four browser suites, the SDK client, the recovery drill and both Compose configurations passed. Read latency with 20 users for 25 seconds: 2,778 requests, no errors, p50 135 ms, p95 216 ms. A real microphone, audible speech and a desktop MCP client remain untested.
+
+| Case | Observed | Cause | Regression test |
+|---|---|---|---|
+| Tracking a group order | Each person’s share was missing | The typed output had no `shares` field | `test_group_order_lifecycle` |
+| Tracking or cancelling a group order over MCP | The typed output rejected it | Group orders have no `over_budget` value | `test_group_order_lifecycle` |
+| Any chat reply | Shown twice for a moment. Failed 3 of 4 `order.cjs` runs | The saved reply appeared before the live one was cleared | `chat.cjs` |
+| “Change the paneer to something milder” | Suggested another dish instead of swapping | Only “swap” and “replace” were recognised | `test_everyday_wording_also_swaps` |
+| Connection lost while live updates connect | No offline notice. Failed 3 of 15 `order.cjs` runs | A late “connected” event cleared it | `order.cjs`, 12 of 12 after the fix |
+| One failing part in `checks.sh` | Other results were hidden | `set -e` ended the subshell before it saved the exit code | Checked by hand with a forced failure |
+
+## 21 December 2026 · Chat checkout development checks
+
+The production Next.js build passed. A local development harness exercised the FastAPI and MCP adapters with the supplied catalog and deterministic parser. It substituted test doubles for authentication, database persistence, group creation and event delivery. One pass through the existing checkers found no failures in 40 sample, 27 adversarial and 15 Hinglish cases. High-value scripted chat cases now request a review in chat so the test user can reference the prompt it received.
+
+The first schema check found JSON text missing defaults that the MCP SDK added to structured responses. The adapter now validates and serializes a common payload before the SDK constructs either representation. Schema checks covered all 15 advertised tools. A Chromium run exercised swap, quantity, high-value approval, refresh, tracking and a stubbed speech API. The first browser fixture used ten portions that totalled ₹1,840, below the second approval threshold. Using twenty reached ₹3,680.
+
+These are diagnostic runs. They do not establish live PostgreSQL locking, migration correctness, public proxy timing or physical speech playback. Docker Engine access was denied, so the Docker run below followed.
+
 ## 21 December 2026 · Docker PostgreSQL
 
 PostgreSQL 16 in Docker Compose, Python 3.12, ASGI HTTP, deterministic parsing, no provider credentials. Command: `docker compose --profile test run --rm --build checks`. All parts ran at the same time, so latency includes that load.

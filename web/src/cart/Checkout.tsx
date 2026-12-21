@@ -47,6 +47,7 @@ export function Checkout() {
         text,
         turn_id: turn(),
         confirmation_id: quote.confirmation_id,
+        first_yes: quote.first_yes,
       }),
     );
     if (reply) {

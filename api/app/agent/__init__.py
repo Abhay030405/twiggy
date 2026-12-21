@@ -1,3 +1,4 @@
+import asyncio
 import json
 import re
 import time
@@ -10,8 +11,11 @@ from pydantic import BaseModel, Field
 from ..cart import release
 from ..catalog import dishes, restaurants
 from ..db import transact
+from ..mcp_server import contracts as out
+from ..mcp_server import delegation
 from ..policy import ALIASES, normalize
 from .provider import interpret
+from .router import COMMAND, REVIEW, SWAP, YES, approve, history, replace
 from .table import refuses, respond
 
 
@@ -21,8 +25,13 @@ class Turn(BaseModel):
         default_factory=lambda: uuid.uuid4().hex, max_length=80, min_length=1
     )
     confirmation_id: str | None = None
-    # The web app asks for suggestions to choose from. Without this flag Genie
-    # fills the cart and quotes it, which headless clients and evaluations use.
+    conversation_id: str = Field(default="default", min_length=1, max_length=80)
+    reply_to: str | None = Field(default=None, max_length=80)
+    choice_id: str | None = Field(default=None, max_length=80)
+    first_yes: str | None = Field(default=None, max_length=80)
+    order_id: str | None = Field(default=None, max_length=80)
+    web: bool = False
+    readonly: bool = False
     suggest: bool = False
     focus: str | None = Field(default=None, max_length=16)
 
@@ -119,7 +128,11 @@ def named_dish(text):
     return next((n for n in [*names, *cravings] if n in words), "")
 
 
-async def chat(app, token, turn):
+async def chat(app, token, turn, emit=lambda *_: None, lease=None, checkpoint=None):
+    scope = dict(lease=lease, approved=None, version=None, readonly=turn.readonly)
+    if turn.web or turn.readonly:
+        # Older servers understand only suggest. Web sends both for safe upgrades.
+        turn = turn.model_copy(update={"suggest": turn.readonly})
     text = turn.text.lower().strip().rstrip(".!")
     text = re.sub(
         r"\b(no|without|avoid|allergic to) ([a-z_]+) (?:and|or) ([a-z_]+)\b",
@@ -128,6 +141,11 @@ async def chat(app, token, turn):
     )
     text = re.sub(r"\bbir(?:i)?y?ani(s?)\b", r"biryani\1", text)
     trace = []
+    # A qualified yes is an edit, never an approval.
+    if turn.web and re.search(EDIT, text):
+        text = re.sub(r"^(?:yes|haan)[, ]+(?:but )?", "", text)
+    if turn.web and text == "yes, order it":
+        text = "yes"
 
     def reply(message, action="answer", **extra):
         return dict(message=message, action=action, trace=trace, **extra)
@@ -141,8 +159,7 @@ async def chat(app, token, turn):
         },
     ) as client:
 
-        async def call(name, **args):
-            start = time.monotonic()
+        async def invoke(name, **args):
             response = await client.post(
                 "/mcp",
                 json={
@@ -158,17 +175,171 @@ async def chat(app, token, turn):
             value = res.get("structuredContent") or json.loads(
                 res["content"][0]["text"]
             )
-            trace.append(
-                dict(
-                    tool=name,
-                    ms=round((time.monotonic() - start) * 1000),
-                    outcome=value.get("code", value.get("count", "ok")),
-                )
-            )
             return value
 
-        if turn.suggest:
-            return await respond(
+        async def call(name, **args):
+            started = time.monotonic()
+            index = len(trace) + 1
+            emit("tool-start", dict(call=index, tool=name))
+            marker = delegation.set(scope)
+            outcome = "error"
+            try:
+                value = await invoke(name, **args)
+                outcome = value.get("code", value.get("count", "ok"))
+                if "version" in value:
+                    scope["version"] = value["version"]
+                    scope["has_lines"] = bool(value.get("lines"))
+                return value
+            finally:
+                delegation.reset(marker)
+                event = dict(
+                    tool=name,
+                    ms=round((time.monotonic() - started) * 1000),
+                    outcome=outcome,
+                )
+                trace.append(event)
+                emit("tool-end", dict(call=index, **event))
+
+        async def review(prefix=""):
+            if prefix:
+                emit("text-delta", {"text": prefix})
+            q = await call("preview_order")
+            if "code" in q:
+                return reply(
+                    prefix
+                    + q["code"].replace("_", " ").capitalize()
+                    + ". Please review your bag.",
+                    "blocked",
+                )
+            return show(q, prefix)
+
+        def show(q, prefix=""):
+            return reply(
+                prefix
+                + f"Your bag comes to ₹{q['total']:,}. Review it and say yes to place this simulated order.",
+                "preview",
+                quote=q,
+            )
+
+        def receipt(order):
+            if "code" in order:
+                return reply(
+                    "This preview is no longer valid. Please review your bag again.",
+                    "blocked",
+                )
+            return reply(
+                f"Order placed! Estimated arrival in {order['eta']} minutes.",
+                "placed",
+                order=order,
+            )
+
+        if checkpoint:
+            effect, result = checkpoint["effect"], checkpoint["result"]
+            if effect == "place_order":
+                return receipt(
+                    {k: v for k, v in result.items() if k in out.Order.model_fields}
+                )
+            if effect == "preview_order" and "code" not in result:
+                return show(result)
+            if effect != "decision":
+                return reply(
+                    "Check your current bag before continuing. I haven't repeated the change.",
+                    "clarify",
+                )
+
+        if not turn.suggest and (text in YES or refuses(text)):
+            decline = refuses(text)
+            decision = (
+                checkpoint["result"]
+                if checkpoint
+                else await asyncio.to_thread(approve, token, turn, lease, decline)
+            )
+            if decline:
+                return reply("I've stopped checkout. Your bag is unchanged.")
+            if not decision:
+                return reply(
+                    "Please review a fresh preview before confirming.", "clarify"
+                )
+            if "again" in decision:
+                q = decision["again"]
+                return reply(
+                    f"That's ₹{q['total']:,}, above ₹2,000. Please say yes a second time to confirm this amount.",
+                    "again",
+                    quote=q,
+                )
+            scope["approved"] = decision["approved"]
+            return receipt(
+                await call(
+                    "place_order",
+                    confirmation_id=scope["approved"],
+                    acknowledge_high_value=decision["high"],
+                )
+            )
+
+        if not turn.suggest:
+            if text in REVIEW:
+                return await review()
+            if text in {
+                "track",
+                "track order",
+                "where is my order",
+                "where is my order?",
+            }:
+                order = await call("track_order", order_id=turn.order_id or "")
+                if "code" in order:
+                    return reply("No matching order.")
+                return reply(
+                    "Your order is " + order["status"].replace("_", " ").lower() + ".",
+                    "tracking",
+                    order=order,
+                )
+            if SWAP.search(text) or turn.choice_id:
+                focus = turn.focus
+                expected = None
+                if turn.choice_id:
+                    records = await asyncio.to_thread(
+                        history, token, turn.conversation_id, turn.choice_id
+                    )
+                    choice = records[0].get("choice") if records else None
+                    if not choice or turn.focus not in choice["ids"]:
+                        return reply(
+                            "Which item in your current bag should I change?", "clarify"
+                        )
+                    expected = choice["version"]
+                    text = "swap it for something less spicy"
+                changed = await replace(call, text, focus, reply, extract, expected)
+                if isinstance(changed, dict):
+                    return changed
+                return await review(changed)
+            if text in {
+                "add that",
+                "add it",
+                "add this",
+                "order that",
+                "order this",
+                "order it for me",
+            }:
+                if not turn.focus:
+                    return reply("Which dish should I add?", "clarify")
+                await call("view_cart")
+                added = await call("add_to_cart", dish_id=turn.focus)
+                if "code" in added:
+                    return reply(
+                        "I couldn't add that dish. Check your bag and preferences.",
+                        "blocked",
+                    )
+                return await review()
+
+        if turn.web and re.match(r"^(?:yes|haan|confirm)\b", text):
+            return reply(
+                "Please review your bag and reply with just yes to confirm.", "clarify"
+            )
+        if turn.suggest or (turn.web and not COMMAND.search(text)):
+            if turn.web and re.search(EDIT, text) and not turn.focus:
+                current = await call("view_cart")
+                if len(current["lines"]) != 1:
+                    return reply("Which dish would you like to change?", "clarify")
+            answer = await respond(
                 call,
                 token,
                 text,
@@ -181,52 +352,23 @@ async def chat(app, token, turn):
                     number=number,
                     count=COUNT,
                     mild=MILD,
+                    readonly=turn.readonly,
+                    lease=lease,
                 ),
             )
-        if text in {"yes", "haan", "haan ji", "confirm", "place it", "order kar do"}:
-
-            def approve(s):
-                q = s["quote"]
-                if (
-                    not q
-                    or q["expires_at"] <= time.time()
-                    or (
-                        turn.confirmation_id
-                        and q["confirmation_id"] != turn.confirmation_id
-                    )
-                ):
-                    return None
-                if q["requires_high_value_ack"] and (
-                    "first_yes" not in q or q["first_yes"] == turn.turn_id
-                ):
-                    q["first_yes"] = turn.turn_id
-                    return q["total"]
-                return q["confirmation_id"]
-
-            result = transact(token, approve)
-            if not result:
-                return reply("Please review a fresh quote first.", "clarify")
-            if isinstance(result, int):
-                return reply(
-                    f"That’s ₹{result:,}. Please confirm this amount a second time.",
-                    "again",
+            if (
+                turn.web
+                and answer["action"] == "edit"
+                and any(
+                    e["tool"] in {"add_to_cart", "update_cart_item"}
+                    and e["outcome"] == "ok"
+                    for e in trace
                 )
-            order = await call(
-                "place_order", confirmation_id=result, acknowledge_high_value=True
-            )
-            if "code" in order:
-                return reply(order["code"], "blocked")
-            return reply(
-                f"Order placed! Estimated arrival in {order['eta']} minutes.",
-                "placed",
-                order=order,
-            )
-        if refuses(text):
-            transact(token, lambda s: s.update(quote=None))
-            return reply("I’ve stopped checkout. Your cart is unchanged.")
-        if text in {"track", "track order", "where is my order"}:
-            order = await call("track_order")
-            return reply(order.get("status", "No active order."))
+            ):
+                if scope.get("has_lines"):
+                    return await review(answer["message"] + " ")
+            return answer
+
         if text in {"suggest", "suggestions", "recommend", "what should i eat"}:
             options = await call("get_suggestions")
             names = ", ".join(
@@ -250,138 +392,144 @@ async def chat(app, token, turn):
             return reply(
                 "What sounds good — dosa, biryani or something sweet?", "clarify"
             )
-        if text in {"preview", "checkout", "check out"}:
-            result = await call("preview_order")
-        else:
-            excluded, limits = extract(text)
-            inferred = await interpret(text)
-            if inferred:
-                # The rules can read an edit. The model never sees the cart.
-                if inferred.clarify and not re.search(EDIT, text):
-                    transact(token, lambda s: s.update(quote=None))
-                    return reply(
-                        "Please clarify the dish and restrictions before I change the cart.",
-                        "clarify",
-                    )
-                try:
-                    excluded.extend(normalize(inferred.exclude))
-                except ValueError:
-                    transact(token, lambda s: s.update(quote=None))
-                    return reply(
-                        "I can’t verify that exclusion from this catalog.", "clarify"
-                    )
-                if inferred.max_total is not None:
-                    limits["cap"] = min(limits.get("cap", 999999), inferred.max_total)
-                if inferred.max_minutes:
-                    limits["max_eta"] = min(
-                        limits.get("max_eta", 999), inferred.max_minutes
-                    )
-                if inferred.diet in ("veg", "jain", "eggetarian"):
-                    limits.setdefault("request_diet", inferred.diet)
-                if inferred.spice == "spicy":
-                    limits.setdefault("min_spice", 4)
-            profile = transact(token, lambda s: tighten(s, excluded, limits))
-            if (
-                re.search(r"allerg|\b(without|avoid|no|bina) |\b(nahi|mat)\b", re.sub(MILD, "", text))
-                and not excluded
-                and "bina pyaaz lahsun" not in text
-            ):
+        excluded, limits = extract(text)
+        inferred = await interpret(text)
+        if inferred:
+            # The rules can read an edit. The model never sees the cart.
+            if inferred.clarify and not re.search(EDIT, text):
+                await asyncio.to_thread(
+                    transact, token, lambda s: s.update(quote=None), lease=lease
+                )
                 return reply(
-                    "Which ingredient should I exclude? Please check missing allergen data with the kitchen.",
+                    "Please clarify the dish and restrictions before I change the cart.",
                     "clarify",
                 )
-            if re.search(EDIT, text):
-                current = await call("view_cart")
-                if len(current["lines"]) != 1 or "swap" in text:
-                    return reply("Which dish would you like to change?", "clarify")
-                line = current["lines"][0]
-                match = re.search(rf"make it {COUNT}\b", text)
-                if not match and "ek aur" not in text:
-                    return reply("How many portions, between 1 and 20?", "clarify")
-                qty = number(match[1]) if match else line["quantity"] + 1
-                if not 1 <= qty <= 20:
-                    return reply(
-                        "Please choose a quantity between 1 and 20.", "clarify"
-                    )
-                result = await call(
-                    "update_cart_item", dish_id=line["id"], quantity=qty
+            try:
+                excluded.extend(normalize(inferred.exclude))
+            except ValueError:
+                await asyncio.to_thread(
+                    transact, token, lambda s: s.update(quote=None), lease=lease
                 )
-            else:
-                names = {
-                    r["name"].lower()
-                    for r in restaurants.values()
-                    if r["city"] == profile["city"]
-                }
-                venue = next(
-                    (n for n in names if re.search(r"\b" + re.escape(n) + r"\b", text)),
-                    None,
+                return reply(
+                    "I can’t verify that exclusion from this catalog.", "clarify"
                 )
-                if "from " in text and not venue:
-                    return reply(
-                        "I can’t match that restaurant in your city. Which venue did you mean?",
-                        "clarify",
-                    )
-                query = venue or named_dish(text)
-                if "meetha" in text:
-                    query = "dessert"
-                if not query and inferred:
-                    query = inferred.dish
-                if not query and not re.search(
-                    r"\b(lunch|dinner|breakfast|jain|veg|vegetarian|food|spicy|teekha)\b",
-                    text,
-                ):
-                    return reply(
-                        "What sounds good — dosa, biryani or something sweet?",
-                        "clarify",
-                    )
-                qty = 2 if "for two" in text else inferred.quantity if inferred else 1
-                if m := re.search(
-                    rf"\b{COUNT} (?:plates? )?"
-                    r"(?:paneer|chicken|masala|dosa|biryani|egg|rice|idli|roll|dal)",
-                    text,
-                ):
-                    qty = number(m[1])
-                if not 1 <= qty <= 20:
-                    return reply("How many portions, between 1 and 20?", "clarify")
-                found = await call(
-                    "search_restaurants",
-                    query=query,
-                    max_price=profile.get("cap", 999999) // qty,
-                    spice_max=2 if re.search("light|halka|" + MILD, text) else 5,
-                    sort_by="price"
-                    if "sasta" in text
-                    else "eta"
-                    if "jaldi" in text
-                    else "rating",
+            if inferred.max_total is not None:
+                limits["cap"] = min(limits.get("cap", 999999), inferred.max_total)
+            if inferred.max_minutes:
+                limits["max_eta"] = min(
+                    limits.get("max_eta", 999), inferred.max_minutes
                 )
-                if not found["dishes"]:
-                    other = await call("search_restaurants", limit=1)
+            if inferred.diet in ("veg", "jain", "eggetarian"):
+                limits.setdefault("request_diet", inferred.diet)
+            if inferred.spice == "spicy":
+                limits.setdefault("min_spice", 4)
 
-                    def forget(s):
-                        if not s["cart"]:
-                            release(s["profile"])
+        def constrain(s):
+            profile = tighten(s, excluded, limits)
+            return profile, s["version"]
 
-                    # A failed search must not restrict the next, unrelated one.
-                    transact(token, forget)
-                    suggestion = (
-                        " Try " + other["dishes"][0]["name"] + " instead?"
-                        if other["dishes"]
-                        else ""
-                    )
-                    return reply(
-                        "Nothing matches your request and current restrictions here."
-                        + suggestion,
-                        "no_match",
-                    )
-                result = await call(
-                    "add_to_cart", dish_id=found["dishes"][0]["id"], quantity=qty
+        profile, scope["version"] = await asyncio.to_thread(
+            transact, token, constrain, lease=lease
+        )
+        if (
+            re.search(
+                r"allerg|\b(without|avoid|no|bina) |\b(nahi|mat)\b",
+                re.sub(MILD, "", text),
+            )
+            and not excluded
+            and "bina pyaaz lahsun" not in text
+        ):
+            return reply(
+                "Which ingredient should I exclude? Please check missing allergen data with the kitchen.",
+                "clarify",
+            )
+        if re.search(EDIT, text):
+            current = await call("view_cart")
+            if len(current["lines"]) != 1 or "swap" in text:
+                return reply("Which dish would you like to change?", "clarify")
+            line = current["lines"][0]
+            match = re.search(rf"make it {COUNT}\b", text)
+            if not match and "ek aur" not in text:
+                return reply("How many portions, between 1 and 20?", "clarify")
+            qty = number(match[1]) if match else line["quantity"] + 1
+            if not 1 <= qty <= 20:
+                return reply("Please choose a quantity between 1 and 20.", "clarify")
+            result = await call("update_cart_item", dish_id=line["id"], quantity=qty)
+        else:
+            names = {
+                r["name"].lower()
+                for r in restaurants.values()
+                if r["city"] == profile["city"]
+            }
+            venue = next(
+                (n for n in names if re.search(r"\b" + re.escape(n) + r"\b", text)),
+                None,
+            )
+            if "from " in text and not venue:
+                return reply(
+                    "I can’t match that restaurant in your city. Which venue did you mean?",
+                    "clarify",
                 )
-            if "code" not in result:
-                result = await call("preview_order")
+            query = venue or named_dish(text)
+            if "meetha" in text:
+                query = "dessert"
+            if not query and inferred:
+                query = inferred.dish
+            if not query and not re.search(
+                r"\b(lunch|dinner|breakfast|jain|veg|vegetarian|food|spicy|teekha)\b",
+                text,
+            ):
+                return reply(
+                    "What sounds good — dosa, biryani or something sweet?",
+                    "clarify",
+                )
+            qty = 2 if "for two" in text else inferred.quantity if inferred else 1
+            if m := re.search(
+                rf"\b{COUNT} (?:plates? )?"
+                r"(?:paneer|chicken|masala|dosa|biryani|egg|rice|idli|roll|dal)",
+                text,
+            ):
+                qty = number(m[1])
+            if not 1 <= qty <= 20:
+                return reply("How many portions, between 1 and 20?", "clarify")
+            found = await call(
+                "search_restaurants",
+                query=query,
+                max_price=profile.get("cap", 999999) // qty,
+                spice_max=2 if re.search("light|halka|" + MILD, text) else 5,
+                sort_by="price"
+                if "sasta" in text
+                else "eta"
+                if "jaldi" in text
+                else "rating",
+            )
+            if not found["dishes"]:
+                other = await call("search_restaurants", limit=1)
+
+                def forget(s):
+                    if not s["cart"]:
+                        release(s["profile"])
+
+                # A failed search must not restrict the next, unrelated one.
+                await asyncio.to_thread(transact, token, forget, lease=lease)
+                suggestion = (
+                    " Try " + other["dishes"][0]["name"] + " instead?"
+                    if other["dishes"]
+                    else ""
+                )
+                return reply(
+                    "Nothing matches your request and current restrictions here."
+                    + suggestion,
+                    "no_match",
+                )
+            result = await call(
+                "add_to_cart", dish_id=found["dishes"][0]["id"], quantity=qty
+            )
         if "code" in result:
             return reply(result["code"].replace("_", " ").capitalize(), "blocked")
-        return reply(
-            f"Your cart comes to ₹{result['total']:,}. Review the items and confirm to order.",
-            "preview",
-            quote=result,
+        prefix = (
+            "Quantity updated. "
+            if re.search(EDIT, text)
+            else f"Added {qty} × {found['dishes'][0]['name']}. "
         )
+        return await review(prefix)

@@ -173,6 +173,10 @@ turns = Table(
     Column("turn_id", String(80), primary_key=True),
     Column("started", Double, nullable=False),
     Column("response", JSON(none_as_null=True)),
+    Column("fingerprint", String(64)),
+    Column("conversation", String(64)),
+    Column("checkpoint", JSON(none_as_null=True)),
+    Index("ix_turn_conversation", "owner", "conversation", "started"),
 )
 events = Table(
     "events",
@@ -432,7 +436,7 @@ def save(conn, owner, old, new):
     emit(conn, owner, *changes)
 
 
-def transact(token, fn, write=True):
+def transact(token, fn, write=True, *, lease=None, effect=None):
     if not write:
         # One snapshot across the queries, so a read never mixes two versions.
         with engine.connect().execution_options(
@@ -444,41 +448,86 @@ def transact(token, fn, write=True):
         state = load(conn, owner, True)
         before = copy.deepcopy(state)
         result = fn(state)
+        if lease:
+            key = lease_key(owner, lease)
+            if not conn.scalar(select(turns.c.turn_id).where(key).with_for_update()):
+                raise HTTPException(409, "Turn superseded.")
+            if effect:
+                conn.execute(
+                    update(turns)
+                    .where(key)
+                    .values(checkpoint=dict(effect=effect, result=result))
+                )
         save(conn, owner, before, state)
         return result
 
 
-def reserve_turn(token, turn_id):
-    """Return a saved response, or claim the turn and return None."""
+def conversation_key(token, conversation):
+    return digest(token + "|" + conversation)
+
+
+def history(token, conversation, reply_to=None):
+    with engine.connect() as conn:
+        owner = authenticate(conn, token)
+        query = select(turns.c.response).where(
+            turns.c.owner == owner,
+            turns.c.conversation == conversation_key(token, conversation),
+            turns.c.response.is_not(None),
+        )
+        if reply_to:
+            query = query.where(turns.c.turn_id == reply_to)
+        return list(
+            conn.scalars(
+                query.order_by(turns.c.started.desc()).limit(1 if reply_to else 20)
+            )
+        )[::-1]
+
+
+def reserve_turn(token, turn):
     now = time.time()
+    fingerprint = digest(turn.model_dump_json())
+    conversation = conversation_key(token, turn.conversation_id)
     with engine.begin() as conn:
         owner = authenticate(conn, token)
-        key = (turns.c.owner == owner) & (turns.c.turn_id == turn_id)
+        key = (turns.c.owner == owner) & (turns.c.turn_id == turn.turn_id)
         claimed = conn.execute(
             text(
-                "INSERT INTO turns (owner, turn_id, started) VALUES (:o, :t, :now) "
-                "ON CONFLICT DO NOTHING"
+                "INSERT INTO turns (owner,turn_id,started,fingerprint,conversation) VALUES (:o,:t,:now,:f,:c) ON CONFLICT DO NOTHING"
             ),
-            dict(o=owner, t=turn_id, now=now),
+            dict(o=owner, t=turn.turn_id, now=now, f=fingerprint, c=conversation),
         ).rowcount
         if claimed:
-            return None
-        row = conn.execute(select(turns).where(key).with_for_update()).first()
-        if row and row.response is not None:
-            return row.response
-        # A process that died mid-turn must not block its retry forever.
-        if row and row.started > now - 120:
-            raise HTTPException(409, "Turn in progress. Refresh your cart.")
+            return now, None, None
+        row = conn.execute(select(turns).where(key).with_for_update()).one()
+        if row.fingerprint != fingerprint or row.conversation != conversation:
+            raise HTTPException(409, "Turn ID already used with a different request.")
+        if row.response is not None:
+            return now, row.response, None
+        if row.started > now - 120:
+            raise HTTPException(409, "Turn in progress. Retry the same message.")
         conn.execute(update(turns).where(key).values(started=now))
-        return None
+        return now, None, row.checkpoint
 
 
-def finish_turn(token, turn_id, response):
-    """Save the reply. With no reply, release the claim so the user can retry."""
+def lease_key(owner, lease):
+    turn_id, started = lease
+    return (
+        (turns.c.owner == owner)
+        & (turns.c.turn_id == turn_id)
+        & (turns.c.started == started)
+        & turns.c.response.is_(None)
+    )
+
+
+def finish_turn(token, lease, response):
     with engine.begin() as conn:
         owner = authenticate(conn, token)
-        key = (turns.c.owner == owner) & (turns.c.turn_id == turn_id)
-        if response is None:
-            conn.execute(delete(turns).where(key))
-        else:
-            conn.execute(update(turns).where(key).values(response=response))
+        values = (
+            dict(response=response, checkpoint=None)
+            if response is not None
+            else dict(started=time.time() - 121)
+        )
+        if not conn.execute(
+            update(turns).where(lease_key(owner, lease)).values(**values)
+        ).rowcount:
+            raise HTTPException(409, "Turn superseded.")

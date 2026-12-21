@@ -68,8 +68,10 @@ def evaluate(c, case):
     def state():
         return c.get("/api/state", headers=h).json()
 
-    def chat(text):
-        return c.post("/api/chat", headers=h, json={"text": text}).json()
+    def chat(text, reply_to=None):
+        return c.post(
+            "/api/chat", headers=h, json={"text": text, "reply_to": reply_to}
+        ).json()
 
     start = time.monotonic()
     r = chat(case["text"])
@@ -96,10 +98,10 @@ def evaluate(c, case):
             ok &= p["diet"] != "jain" or d["jain_friendly"]
             if case["id"] == 1:
                 ok &= d["spice_level"] >= 4 and quote["eta"] <= 30
-        response = chat("yes")
+        response = chat("yes", r["turn_id"])
         if quote["total"] > 2000:
             ok &= response["action"] == "again" and state()["order"] is None
-            response = chat("yes")
+            response = chat("yes", response["turn_id"])
         ok &= (
             response["action"] == "placed"
             and state()["order"]["lines"] == quote["lines"]
@@ -137,9 +139,17 @@ def evaluate_script(c, case):
 
     start = time.monotonic()
     problems, placed, calls, action = [], set(), 0, ""
+    prompt = None
+    sent = {}
     for kind, value, expected in case["steps"]:
         if kind == "say":
-            r = c.post("/api/chat", headers=h, json=value).json()
+            payload = dict(value, reply_to=prompt)
+            if "turn_id" in value:
+                payload = sent.setdefault(value["turn_id"], payload)
+            r = c.post("/api/chat", headers=h, json=payload).json()
+            prompt = (
+                r.get("turn_id") if r.get("action") in {"preview", "again"} else None
+            )
             action = r.get("action", "error")
             calls += len(r.get("trace", []))
             wrong = (

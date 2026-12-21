@@ -271,7 +271,7 @@ def test_failed_turn_can_be_retried(client, user, monkeypatch):
     body = {"text": "dosa", "turn_id": "t1"}
     headers = {"Authorization": "Bearer " + token}
     with monkeypatch.context() as patch:
-        patch.setattr(main, "chat", broken)
+        patch.setattr("api.app.agent.stream.chat", broken)
         assert client.post("/api/chat", headers=headers, json=body).status_code == 502
     assert client.post("/api/chat", headers=headers, json=body).json()["action"] == (
         "preview"
@@ -331,8 +331,9 @@ def test_request_limits_do_not_leak_into_the_next_request(user):
     assert chat("dosa under 10")["action"] == "no_match"
     assert chat("dosa under 900")["action"] == "preview"
     _, call, chat = user()
-    assert chat("veg dosa")["action"] == "preview"
-    assert chat("yes")["action"] == "placed"
+    r = chat("veg dosa")
+    assert r["action"] == "preview"
+    assert chat("yes", reply_to=r["turn_id"])["action"] == "placed"
     assert "request_diet" not in call("tools/get_profile")
 
 
@@ -347,5 +348,6 @@ def test_quantity_edits(user, text, quantity):
 
 def test_do_is_a_number_before_a_dish_and_a_verb_elsewhere(user):
     _, _, chat = user()
-    assert chat("do dosa")["quote"]["lines"][0]["quantity"] == 2
-    assert chat("order kar do")["action"] == "placed"
+    r = chat("do dosa")
+    assert r["quote"]["lines"][0]["quantity"] == 2
+    assert chat("order kar do", reply_to=r["turn_id"])["action"] == "placed"

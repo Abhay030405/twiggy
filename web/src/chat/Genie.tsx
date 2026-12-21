@@ -6,13 +6,24 @@ import { untouched } from "../order/Browse";
 import { calm, useTwiggy } from "../order/store";
 import { Mic, Up } from "../ui/icons";
 import { Allergens, Stepper } from "../ui/parts";
+import { Conversation, ChatBag, SpeechControls } from "./Conversation";
 import type { Chat } from "./useChat";
 
 const moods = [
-  ["Kuch teekha", "Spicy, veg, under ₹300", "pavbhaji", "Kuch teekha, veg, under ₹300"],
+  [
+    "Kuch teekha",
+    "Spicy, veg, under ₹300",
+    "pavbhaji",
+    "Kuch teekha, veg, under ₹300",
+  ],
   ["Something rich", "A gravy worth the naan", "paneer", "Something rich, veg"],
   ["Halka jain", "Light and Jain-friendly", "vada", "Something light, jain"],
-  ["Kuch meetha", "Dessert, under ₹200", "gulab", "Kuch meetha, veg, 200 ke andar"],
+  [
+    "Kuch meetha",
+    "Dessert, under ₹200",
+    "gulab",
+    "Kuch meetha, veg, 200 ke andar",
+  ],
 ];
 const tone = { ok: "ok", miss: "miss", blocked: "miss", unknown: "ask" };
 
@@ -34,15 +45,13 @@ function Asks({ rows }: { rows: Pick<Match, "label" | "note" | "state">[] }) {
 function Plate({ dish, big }: { dish: Dish; big?: boolean }) {
   const src = photo(dish);
   if (src) return <img src={src} alt="" />;
-  return (
-    <span aria-hidden="true">{big ? short(dish) : dish.name[0]}</span>
-  );
+  return <span aria-hidden="true">{big ? short(dish) : dish.name[0]}</span>;
 }
 const plate = (d: Dish) => "dishr" + (photo(d) ? "" : " noph");
 
 export function Genie({ chat }: { chat: Chat }) {
   const { filters, state, openBag } = useTwiggy();
-  const { messages, thinking, asks, table, shown, voice, draft, setDraft, say } =
+  const { messages, thinking, table, shown, voice, draft, setDraft, say } =
     chat;
   const { listening } = voice;
   const input = useRef<HTMLInputElement>(null);
@@ -53,12 +62,15 @@ export function Genie({ chat }: { chat: Chat }) {
   // Newest message in view. On a phone, a new dish is at the top.
   useEffect(() => {
     if (messages.length === seen.current && !thinking) return;
-    const dish = messages[messages.length - 1]?.table;
+    const answer = messages.at(-1)?.answer;
     seen.current = messages.length;
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
     if (innerWidth < 1100)
       window.scrollTo({
-        top: dish ? 0 : document.documentElement.scrollHeight,
+        top:
+          answer?.table || answer?.quote
+            ? 0
+            : document.documentElement.scrollHeight,
         behavior: calm() ? "auto" : "smooth",
       });
   }, [messages, thinking]);
@@ -100,7 +112,9 @@ export function Genie({ chat }: { chat: Chat }) {
   return (
     <main
       className={
-        "genie enter-g" + (fresh ? " first" : "") + (listening ? " hearing" : "")
+        "genie enter-g" +
+        (fresh ? " first" : "") +
+        (listening ? " hearing" : "")
       }
     >
       <section
@@ -113,8 +127,8 @@ export function Genie({ chat }: { chat: Chat }) {
           <div className="col g16">
             <h1 className="d1">What are you hungry for?</h1>
             <p className="lead">
-              Say it however it comes out. A craving, a budget, who’s eating, what
-              to leave out. Hinglish chalega.
+              Say it however it comes out. A craving, a budget, who’s eating,
+              what to leave out. Hinglish chalega.
             </p>
             {!untouched(filters) && (
               <div className="carry">
@@ -126,16 +140,7 @@ export function Genie({ chat }: { chat: Chat }) {
             )}
           </div>
         )}
-        {messages.map((m, i) => (
-          <p key={i} className={m.me ? "me" : "gsay"}>
-            {m.text}
-          </p>
-        ))}
-        {thinking && (
-          <p className="gsay soft">
-            Checking open kitchens, prices and listed allergens…
-          </p>
-        )}
+        <Conversation chat={chat} />
       </section>
 
       <section className="gtable" aria-label="Genie’s table">
@@ -172,20 +177,13 @@ export function Genie({ chat }: { chat: Chat }) {
             </div>
             <div className="col g16">
               <h2 className="d2">
-                {asks.length ? "Looking for these" : "Having a look"}
+                {chat.calls.at(-1)?.tool.replaceAll("_", " ") ??
+                  "Checking your request"}
               </h2>
-              <ul className="asks">
-                {asks.map((a) => (
-                  <li key={a} className="wait">
-                    <i aria-hidden="true" />
-                    <b>{a}</b>
-                    <span />
-                  </li>
-                ))}
-              </ul>
             </div>
           </div>
         )}
+        {!fresh && quiet && !table && <ChatBag chat={chat} />}
         {quiet && shown && <Pick key={shown.dish.id} option={shown} />}
         {quiet && table && !shown && (
           <div className="pick">
@@ -234,7 +232,7 @@ export function Genie({ chat }: { chat: Chat }) {
       </section>
 
       <div className="composer">
-        {!!count && !fresh && (
+        {!!count && !fresh && !!table && (
           <div className="gbag">
             <span className="num">
               {count} in your bag, {inr(state.cart.total)}. Not ordered yet.
@@ -242,9 +240,12 @@ export function Genie({ chat }: { chat: Chat }) {
             <button className="link" onClick={() => openBag(true)}>
               Open bag
             </button>
+            <button className="link" onClick={() => say("Review my bag")}>
+              Review
+            </button>
           </div>
         )}
-        {!fresh && quiet && (
+        {!fresh && quiet && !chat.latest?.quote && !chat.latest?.order && (
           <div className="hints">
             {hints.map((h) => (
               <button key={h} className="link sm" onClick={() => say(h)}>
@@ -253,6 +254,7 @@ export function Genie({ chat }: { chat: Chat }) {
             ))}
           </div>
         )}
+        {quiet && <SpeechControls chat={chat} />}
         {listening ? (
           <div className="row">
             <button className="btn big grow" onClick={voice.stop}>
@@ -284,11 +286,14 @@ export function Genie({ chat }: { chat: Chat }) {
               type="button"
               className="ic"
               aria-label="Speak your request"
-              onClick={voice.start}
+              onClick={() => {
+                chat.speech.stop();
+                voice.start();
+              }}
             >
               <Mic />
             </button>
-            <button className="ic go" aria-label="Send">
+            <button disabled={thinking} className="ic go" aria-label="Send">
               <Up />
             </button>
           </form>

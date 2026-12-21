@@ -4,6 +4,7 @@ Suggestions never change the cart. Edits happen only on an explicit instruction,
 and nothing here can place an order.
 """
 
+import asyncio
 import re
 
 from ..cart import release
@@ -14,7 +15,9 @@ from ..policy import normalize, violations
 HEAT = ["No heat", "Mild", "Gentle heat", "Medium", "Spicy", "Very spicy"]
 # Some allergens never appear in the catalog, so their absence proves nothing.
 TRACKED = {a for d in dishes.values() for a in d["allergens"]}
-VENUES = sorted({r["name"].lower() for r in restaurants.values()}, key=len, reverse=True)
+VENUES = sorted(
+    {r["name"].lower() for r in restaurants.values()}, key=len, reverse=True
+)
 CUISINES = sorted({r["cuisine"].lower() for r in restaurants.values()})
 WORDS = (
     "pav bhaji,vada pav,gulab jamun,bhel puri,pani puri,fried rice,noodles,thali,"
@@ -364,7 +367,9 @@ async def edit(call, text, focus, number, count):
 
 def refuses(text):
     """“Nahi” alone stops an order. Inside a longer request it limits something."""
-    clear = r"\b(no thanks|stop|don['’]t order|do not order|order mat|mat (?:order|kar))"
+    clear = (
+        r"\b(no thanks|stop|don['’]t order|do not order|order mat|mat (?:order|kar))"
+    )
     short_no = len(text.split()) <= 4 and re.search(r"\b(nahi|mat)\b", text)
     return text == "no" or bool(short_no or re.search(clear, text))
 
@@ -428,7 +433,9 @@ async def respond(call, token, text, focus, reply, parse):
 
     if quick := await shortcut(call, text, reply, table):
         return quick
-    if message := await edit(call, text, focus, parse["number"], parse["count"]):
+    if not parse.get("readonly") and (
+        message := await edit(call, text, focus, parse["number"], parse["count"])
+    ):
         return reply(message, "edit")
 
     text = plain(text)
@@ -438,7 +445,9 @@ async def respond(call, token, text, focus, reply, parse):
         try:
             excluded.extend(normalize(inferred.exclude))
         except ValueError:
-            return reply(f"I can only leave out what kitchens list: {LISTED}.", "clarify")
+            return reply(
+                f"I can only leave out what kitchens list: {LISTED}.", "clarify"
+            )
         if inferred.max_total is not None:
             limits["cap"] = min(limits.get("cap", 999999), inferred.max_total)
         if inferred.max_minutes:
@@ -448,7 +457,9 @@ async def respond(call, token, text, focus, reply, parse):
         if inferred.spice == "spicy":
             limits.setdefault("min_spice", 4)
     # The model can tell “no rush” from “no nuts”. The rules have to ask.
-    avoids = r"allerg|\b(without|avoid|bina) " + ("" if inferred else r"|\b(no |nahi|mat\b)")
+    avoids = r"allerg|\b(without|avoid|bina) " + (
+        "" if inferred else r"|\b(no |nahi|mat\b)"
+    )
     if (
         re.search(avoids, re.sub(parse["mild"], "", text))
         and not excluded
@@ -470,7 +481,14 @@ async def respond(call, token, text, focus, reply, parse):
             s["quote"] = None
         return dict(p)
 
-    profile = transact(token, remember)
+    profile = (
+        await call("get_profile")
+        if parse.get("readonly")
+        else await asyncio.to_thread(
+            transact, token, remember, lease=parse.get("lease")
+        )
+    )
+    profile = {k: v for k, v in profile.items() if v is not None}
     # “No fish” names an exclusion, not a craving.
     craving = re.sub(r"\b(?:no|without|bina|avoid|allergic to) [a-z]+", "", text)
     venue = next((v for v in VENUES if re.search(rf"\b{v}\b", craving)), "")
@@ -502,7 +520,9 @@ async def respond(call, token, text, focus, reply, parse):
         if m["state"] == "blocked"
     ]
     lists = " and ".join(blocked)
-    note = f"{short(dropped)} was left out because it lists {lists}." if dropped else None
+    note = (
+        f"{short(dropped)} was left out because it lists {lists}." if dropped else None
+    )
     if pick:
         message = (
             f"{short(pick)} from {pick['restaurant']}, ₹{pick['price']}, "
@@ -532,7 +552,10 @@ async def respond(call, token, text, focus, reply, parse):
             message += " What’s on the table doesn’t, if you’d like something else."
         note = None
     elif others:
-        title, why = "Nothing fits all of that", "These come close, but not all the way."
+        title, why = (
+            "Nothing fits all of that",
+            "These come close, but not all the way.",
+        )
         message = (
             "Nothing meets every part of that, so I’ve put the nearest on the table. "
             "You decide what can give."

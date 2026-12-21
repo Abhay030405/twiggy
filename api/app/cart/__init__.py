@@ -142,6 +142,27 @@ def run(s, tool, a):
                 for k in dict.fromkeys(d["restaurant_id"] for d in selected)
             ],
         )
+    if tool == "replace_cart_item":
+        if a.expected_version != s["version"]:
+            return {"code": "CART_CHANGED"}
+        old, new = a.source_dish_id.upper(), a.replacement_dish_id.upper()
+        if old not in s["cart"] or new not in dishes or old == new:
+            return {"code": "NOT_FOUND"}
+        if dishes[old]["restaurant_id"] != dishes[new]["restaurant_id"]:
+            return {"code": "DIFFERENT_RESTAURANT"}
+        items = s["cart"].copy()
+        items[new] = items.get(new, 0) + items.pop(old)
+        if items[new] > 20:
+            return {"code": "INVALID_QUANTITY"}
+        candidate = cart(dict(s, cart=items))
+        if candidate["total"] > p.get("cap", 999999):
+            return {"code": "OVER_LIMIT"}
+        for d in candidate["lines"]:
+            reasons = violations(p, d, restaurants[d["restaurant_id"]])
+            if reasons:
+                return dict(code="BLOCKED", reasons=reasons)
+        s.update(cart=items, version=s["version"] + 1, quote=None)
+        return cart(s)
     if tool in ("add_to_cart", "update_cart_item", "clear_cart"):
         items = s["cart"].copy()
         if tool == "clear_cart":

@@ -20,8 +20,9 @@ def pick(**wanted):
 
 @pytest.fixture
 def party(user):
-    _, host, _ = user()
+    token, host, _ = user()
     group = host("groups", name="Asha")
+    group["host_token"] = token
     _, guest, _ = user(diet="veg")
     # A "code" key means failure to web and MCP clients.
     assert "code" not in group
@@ -29,8 +30,8 @@ def party(user):
     return host, guest, group
 
 
-def test_group_order_lifecycle(party, user):
-    host, guest, _ = party
+def test_group_order_lifecycle(party, client):
+    host, guest, group = party
     meat = pick(veg_type="nonveg")
     veg = pick(veg_type="veg", restaurant_id=meat["restaurant_id"])
     # Dietary rules follow the member, not the host.
@@ -64,7 +65,22 @@ def test_group_order_lifecycle(party, user):
     # Only the host owns the order.
     oid = seen["order"]["order_id"]
     assert guest("tools/track_order", order_id=oid)["code"] == "NOT_FOUND"
-    assert host("tools/track_order", order_id=oid)["shares"][1]["name"] == "Ravi"
+    tracked = host("tools/track_order", order_id=oid)
+    assert tracked["shares"][1]["name"] == "Ravi"
+    assert sum(s["subtotal"] for s in tracked["shares"]) == tracked["total"]
+    # MCP output is checked against its schema, so a gap there fails the call.
+    for name in ("track_order", "cancel_order"):
+        params = dict(name=name, arguments=dict(order_id=oid))
+        result = client.post(
+            "/mcp",
+            headers={
+                "Authorization": "Bearer " + group["host_token"],
+                "Accept": "application/json, text/event-stream",
+            },
+            json=dict(jsonrpc="2.0", id=1, method="tools/call", params=params),
+        ).json()["result"]
+        assert not result["isError"], result
+        assert result["structuredContent"]["shares"] == tracked["shares"]
 
 
 def test_any_change_cancels_the_group_quote(party):

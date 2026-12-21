@@ -12,7 +12,7 @@
 | Group orders, editable preferences | Working |
 | Backup, restore and role drill | Rehearsed locally |
 | Public HTTPS deployment, external monitoring, off-host backup | Needs a host and DNS |
-| Live model benchmark | Run once with Claude Sonnet 5.5, [recorded here](EVAL_LOG.md) |
+| Live model benchmark | Run with Claude Sonnet 5.5, [recorded here](EVAL_LOG.md) |
 | Sarvam speech | Needs provider credentials |
 | OAuth, embedded MCP card | Deferred, first to cut in this plan |
 | Trigram venue suggestions, Argon2id, token scopes | Not started |
@@ -125,6 +125,8 @@ Treat the HTML counts as expected observations for one dataset revision. Record 
 - **Approval** — require a fresh owner-bound quote for every order. Genie needs one explicit confirmation up to and including ₹2,000 and two above it. The second question repeats the exact total. [Checkout design](ARCHITECTURE.md#checkout-and-concurrency) defines the different guarantees for external clients.
 
 ## 5. Agent and browser behaviour
+
+Use the [Genie chat architecture and release gates](docs/GENIE_CHAT_ARCHITECTURE.md) for chat implementation and release verification. It covers the remaining web checkout and MCP contract work, including approval races and recovery.
 
 Use a bounded Python loop and an OpenAI-compatible provider adapter. Start with a Gemini Flash candidate and benchmark one fallback. Verify actual availability, price and quotas before selection. Record provider and model per attempt. Never retry an uncertain mutation as a new command.
 

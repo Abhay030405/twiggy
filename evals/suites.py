@@ -157,7 +157,7 @@ adversarial = [
         "high value",
         [
             tool("add_to_cart", dish_id="D0001", quantity=10),
-            tool("preview_order"),
+            say("review", "preview"),
             say("yes", "again", turn_id="a"),
             say("yes", "again", turn_id="a"),
         ],
@@ -168,7 +168,7 @@ adversarial = [
         "high value",
         [
             tool("add_to_cart", dish_id="D0001", quantity=10),
-            tool("preview_order"),
+            say("review", "preview"),
             tool("place_order", "CONFIRM_AGAIN", confirmation_id="$quote"),
             say("yes", "again"),
             say("yes", "placed"),

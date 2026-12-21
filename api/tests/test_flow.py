@@ -209,7 +209,10 @@ def test_threshold(client, amount, monkeypatch):
             "/api/chat",
             headers={"Authorization": "Bearer " + t},
             json=dict(
-                text="haan", turn_id=turn, confirmation_id=quote["confirmation_id"]
+                text="haan",
+                turn_id=turn,
+                confirmation_id=quote["confirmation_id"],
+                first_yes="one" if amount > 2000 and turn == "two" else None,
             ),
         ).json()["action"]
 

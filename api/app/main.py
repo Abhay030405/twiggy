@@ -14,7 +14,8 @@ from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 from sqlalchemy import text
 
 from . import groups
-from .agent import Turn, chat
+from .agent import Turn
+from .agent.stream import handle
 from .auth import Credentials, cookie, login, personal, register, revoke
 from .cart import cart, release, status
 from .catalog import cities, restaurants
@@ -22,11 +23,10 @@ from .db import (
     create,
     email_of,
     engine,
-    finish_turn,
     owner_of,
-    reserve_turn,
     transact,
 )
+from .db import history as chat_history
 from .events import listen, stream, tick
 from .mcp_server import actor, http, server, tools
 from .policy import normalize
@@ -130,6 +130,9 @@ def health():
 def ready():
     with engine.connect() as conn:
         conn.execute(text("SELECT event_seq FROM accounts LIMIT 1"))
+        conn.execute(
+            text("SELECT conversation, fingerprint, checkpoint FROM turns LIMIT 0")
+        )
     return health()
 
 
@@ -240,19 +243,15 @@ async def events(request: Request):
 
 
 @app.post("/api/chat")
-async def message(turn: Turn):
-    token = actor.get()
+async def message(turn: Turn, request: Request):
+    return await handle(
+        app, actor.get(), turn, "text/event-stream" in request.headers.get("accept", "")
+    )
 
-    previous = await asyncio.to_thread(reserve_turn, token, turn.turn_id)
-    if previous:
-        return previous
-    result = None
-    try:
-        result = await chat(app, token, turn)
-    finally:
-        # Released on failure. Placement retries stay safe through the quote ID.
-        await asyncio.to_thread(finish_turn, token, turn.turn_id, result)
-    return result
+
+@app.get("/api/chat/{conversation_id}")
+def conversation(conversation_id: str):
+    return {"replies": chat_history(actor.get(), conversation_id)}
 
 
 @app.post("/api/groups")

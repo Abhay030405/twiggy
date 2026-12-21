@@ -69,6 +69,7 @@ export function GenieStory() {
         text,
         turn_id: turn(),
         suggest: true,
+        readonly: true,
         focus: match?.id ?? null,
       });
       setAnswer({ text, result });

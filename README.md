@@ -20,12 +20,12 @@ Use PostgreSQL 16 through Docker Compose only. The API requires Alembic migratio
 The [home page](http://localhost:8080/) lets you filter the live menu, ask Genie and add dishes to the same bag you use in [Browse](http://localhost:8080/order/). The labelled conversation and order examples leave your bag untouched.
 
 1. Start with Bengaluru. **Browse** dishes and kitchens, or switch to **Genie** and ask “spicy veg under 300, 30 minutes, no peanuts”. Genie shows one dish with an answer to each part of the request, plus close alternatives. Suggestions never change the bag. Add the dish, then try “make it two”. The catalog reports only known allergen tags, so a missing list is shown as unknown. Check ingredients independently before eating.
-2. Open the bag and choose **Review order**. Changing a line replaces the old quote. Confirm explicitly on that screen. Above ₹2,000 it asks for a second confirmation. Quotes expire after five minutes. Genie cannot place an order from the web conversation.
-3. Follow the order on its own page. Cancel before preparation starts. The server derives delivery stages from saved timestamps, including after restarts.
+2. In [Genie](http://localhost:8080/order/#/genie), try “order kadai paneer”, “swap the paneer for something less spicy” (or “change the paneer to something milder”) and “make it two”. Expand **tool calls** to inspect the search and edits. “Review my bag” displays quantities, price, ETA and the destination. Reply “yes” or “haan” to that preview. Above ₹2,000 Genie repeats the amount and needs a second approval. Editing the cart or waiting five minutes invalidates the preview. **Review order** in the bag remains available.
+3. Follow the simulated delivery in chat or open the order page to cancel before preparation starts. The server derives stages from saved timestamps, including after restarts.
 4. Use **Account** for registration, sign-in or a seven-day token linked to the same cart. The city button edits diet, exclusions, budget and city in place. **Orders** lists your usual and past orders. Changing city empties the bag. Registration starts a new saved account with the selected preferences. Guest history does not transfer.
 5. Start a **group order**, share the invite link and let up to 20 people in the same city add dishes from one restaurant for two hours. Each person's own diet and allergens apply to their lines. The host locks the group, reviews a quote and places one order. Totals above ₹2,000 need a second confirmation.
 
-Voice uses browser dictation if supported. The transcript lands in the message box for you to edit and send. The browser may use an external speech service. “Suggest” ranks dishes by meal time. “My usual” looks up prior orders. For optional city weather set `WEATHER_ENABLED=1` on the API. Weather uses [Open-Meteo](https://open-meteo.com/).
+Voice uses browser dictation if supported. The transcript lands in the message box for you to edit and send. Turn on **Read replies aloud** in Genie to hear new answers. Stop or replay speech without sending a message. Your browser may use an external speech service. “Suggest” ranks dishes by meal time. “My usual” looks up prior orders. For optional city weather set `WEATHER_ENABLED=1` on the API. Weather uses [Open-Meteo](https://open-meteo.com/).
 
 ## MCP and HTTP
 
@@ -39,7 +39,9 @@ $headers = @{Authorization = "Bearer $($session.token)"}
 Invoke-RestMethod -Uri "$base/api/restaurants?query=dosa" -Headers $headers
 ```
 
-In MCP Inspector select Streamable HTTP and set the URL and bearer header. For Cursor, configure an HTTP server entry with a URL and the same private header. Use a bearer-capable bridge for desktop clients without custom headers. Never commit a real token. The server lists 14 tools. The [smoke client](scripts/mcp_smoke.py) exercises the eight required tools with a fresh simulated identity.
+In MCP Inspector select Streamable HTTP and set the URL and bearer header. For Cursor, configure an HTTP server entry with a URL and the same private header. Use a bearer-capable bridge for desktop clients without custom headers. Never commit a real token. All 15 tools publish typed output schemas. The new `replace_cart_item` takes `source_dish_id`, `replacement_dish_id` and the `expected_version` from `view_cart`. The [smoke client](scripts/mcp_smoke.py) exercises the eight required tools with a fresh simulated identity.
+
+For web turns send `POST /api/chat` with `text`, a stable `turn_id`, `web: true` and a per-tab `conversation_id`. For each approval set `reply_to` to the exact preview or second prompt’s `turn_id`. Use a fresh turn ID for each user action and reuse the original payload for transport retries. A bare yes cannot authorize the account’s latest quote. Set `Accept: text/event-stream` for incremental tool and text events, followed by the complete `final` reply. JSON remains the default. Session-bound replies are recoverable via `GET /api/chat/{conversation_id}`. Delivery updates use the existing `GET /api/events` subscription.
 
 The web agent sends tool calls to the mounted MCP endpoint through ASGI HTTP. It uses deterministic parsing by default. To let a model read messier wording, copy the three `TRUEFOUNDRY_` names from [.env.example](.env.example) into `.env`, add your key and run `docker compose up -d api`. Compose passes them to the API as `LLM_BASE_URL`, `LLM_MODEL` and `PROVIDER_KEY`, and any OpenAI-compatible gateway works. If the model fails or takes too long, the built-in rules answer instead. Only enable this if sending chat requests to that provider is acceptable. The provider receives no placement tool. An external MCP client must obtain user consent itself.
 
@@ -71,19 +73,19 @@ docker compose --profile ops run --rm drill
 
 | Local check | Result on 21 December 2026 |
 |---|---|
-| Backend tests | 132 passed, including suggestion, property, concurrency, migration, event replay and group order tests |
+| Backend tests | 145 passed, including chat checkout, swap, typed output, suggestion, property, concurrency, migration, event replay and group order tests |
 | Official requests | 120/120 attempts, 40/40 passed all three repeats |
 | Adversarial cases | 81/81 attempts, 27/27 passed all three repeats |
 | Hinglish cases | 45/45 attempts, 15/15 passed all three repeats |
-| Official task latency | Median 76 ms, p95 166 ms with the other checks running alongside, 2.225 first-turn tool calls on average |
+| Official task latency | Median 80 ms, p95 174 ms with the other checks running alongside, 2.225 first-turn tool calls on average |
 | With Claude Sonnet 5.5 | Official 40/40, adversarial 27/27, Hinglish 15/15, one run each. Messy wording 30/30 after fixes, against 11/30 for the rules alone. About 1.3 s and $0.004 a message |
 | Offline policy replay | 8,116 conflicts in 20,000 same-city pairs, zero admitted |
-| Browser | Chromium single and group orders, suggestions, voice input, cross-client edit, second confirmation, cancellation and phone layout passed |
+| Browser | Chromium chat orders with swap, live tool calls, tracking and simulated speech, single and group orders, suggestions, voice input, cross-client edit, second confirmation, cancellation and phone layout passed |
 | MCP | SDK lifecycle passed |
 | Recovery | Dump restored with identical row counts. Runtime role could not change the schema |
-| Read latency | p95 196 ms for search and cart with 20 concurrent users over 25 seconds, no errors |
+| Read latency | p95 216 ms for search and cart with 20 concurrent users over 25 seconds, no errors |
 
-The three suites exercise the headless conversation, which fills the cart and quotes it. The web app’s suggestion mode has its own backend and browser tests. Apart from the Claude row, these runs use deterministic parsing and no paid calls. They do not predict hidden-test success or public network latency. To repeat the paid runs use `docker compose --profile live run --rm --build live-checks`. Public HTTPS deployment, a hosted speech provider and off-host backups still need a host and credentials. OAuth and the embedded MCP card are deferred. See the [evaluation log](EVAL_LOG.md) for failures and fixes.
+The three suites exercise the headless conversation, which fills the cart and quotes it. In-chat approvals, swaps, schemas and streaming have dedicated integration and browser tests. Apart from the Claude row, these runs use deterministic parsing and no paid calls. They do not predict hidden-test success or public network latency. To repeat the paid runs use `docker compose --profile live run --rm --build live-checks`. Public HTTPS deployment, a hosted speech provider and off-host backups still need a host and credentials. OAuth and the embedded MCP card are deferred. See the [evaluation log](EVAL_LOG.md) for failures and fixes.
 
 Food photos are in `web/public/photos/` with their [credits](web/public/photos/CREDITS.txt). Dishes without a photo of that same dish show their name instead.
 

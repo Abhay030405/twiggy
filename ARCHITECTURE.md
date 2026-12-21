@@ -4,6 +4,8 @@
 
 ## Implementation status
 
+The [Genie chat architecture](docs/GENIE_CHAT_ARCHITECTURE.md) covers the design and remaining verification for web checkout, swaps, typed MCP results, streaming, tracking and speech. The current implementation is described below.
+
 The application uses a read-only v1 catalog in memory and synchronous SQLAlchemy transactions. Alembic revision 002 provisions the normalized schema: accounts, members, sessions, carts, cart items, previews, orders, order events, turns, stream events and groups. The catalog itself is not in PostgreSQL, so dish and restaurant IDs are validated by the application instead of foreign keys.
 
 Commerce commands work on one account at a time. A write locks the account row, loads its rows, applies the command and saves the difference in one commit. PostgreSQL also enforces the critical rules: one restaurant per cart through a composite key, quantities 1–20, one active quote per account and one order per confirmation ID. Upgrading from revision 001 keeps profiles, live quotes and orders. A cart without a live quote is emptied, because old rows did not record its restaurant.
@@ -57,7 +59,9 @@ Use `/` for the landing page, `/order/` for the app and `/evals/` for the saniti
 
 The landing page shares the app's store and bag. Motion handles its animations. GSAP eases mouse-wheel scrolling by moving the native scroll position, so sticky sections keep working. Do not wrap the page in a transformed scroller. Touch, keyboard and reduced motion use native scrolling.
 
-Browse and Genie share one server cart. The web sends `suggest: true` to `/api/chat`. In that mode `agent/table.py` answers through read-only searches and returns a structured match for each part of the request: met, missed, blocked or unknown. An absent allergen list is always unknown. Cart edits need an explicit instruction, and this mode cannot place an order. Headless clients omit the flag and keep the quote-and-confirm conversation. The checkout screen sends the buyer's consent with the exact quote it displays, and the server requires a second distinct turn above ₹2,000.
+Browse and Genie share one server cart. Full web turns use the same MCP client as headless turns. Discovery returns a structured comparison, explicit orders and edits can produce a quote, and only an exact affirmative tied to a preview can place an order. The landing demonstration uses read-only mode. The bag screen supplies its own displayed quote and approval stage.
+
+Migration 003 extends `turns` with a session and conversation digest, a request fingerprint and a checkpoint for the latest committed tool effect. Existing account locks serialize approval against the active quote. The first high-value approval records its turn ID. A second answer must reference a prompt containing that first approval. Chat restores up to 20 replies from the current session. Turns expire through the existing daily retention policy. A retry after a partial cart edit asks for reconciliation rather than repeating the change.
 
 ## Identity and authorization
 
