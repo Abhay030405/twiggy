@@ -2,7 +2,8 @@ FROM node:24-bookworm-slim AS build
 WORKDIR /srv
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY web/package*.json ./
-RUN npm ci --no-audit --no-fund
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci --no-audit --no-fund --prefer-offline --fetch-retries 5 --fetch-timeout 120000
 COPY web/ ./
 RUN npm run build
 FROM caddy:2-alpine

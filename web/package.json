@@ -4,7 +4,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build --webpack",
-    "test:e2e": "node tests/e2e/order.cjs"
+    "test:e2e": "node tests/e2e/order.cjs && node tests/e2e/group.cjs"
   },
   "dependencies": {
     "next": "16.3.6",

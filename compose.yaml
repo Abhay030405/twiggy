@@ -38,7 +38,7 @@ services:
       interval: 5s
       retries: 10
   test-db:
-    profiles: [test]
+    profiles: [test, ops]
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: twiggy
@@ -72,6 +72,20 @@ services:
       - ./data/dishes.json:/srv/data/dishes.json:ro
       - ./data/intents.json:/srv/data/intents.json:ro
     command: ["sh", "/srv/checks.sh"]
+  # Rehearse backup, restore and database roles. Reads db, writes only to test-db.
+  drill:
+    profiles: [ops]
+    image: postgres:16-alpine
+    depends_on:
+      db: {condition: service_healthy}
+      test-db: {condition: service_healthy}
+    environment:
+      APP_PASSWORD: ${TWIGGY_DB_PASSWORD:-twiggy-local-only}
+      TEST_PASSWORD: twiggy-test-only
+    volumes:
+      - ./scripts/restore_drill.sh:/drill.sh:ro
+      - ./deploy/postgres/roles.sql:/roles.sql:ro
+    command: ["sh", "/drill.sh"]
   edge:
     build: {context: ., dockerfile: web/Dockerfile}
     environment:
