@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { useTwiggy, type Screen } from "../order/store";
 import { Note } from "../ui/parts";
-import { SignIn } from "./Account";
+import { SignIn } from "./SignIn";
 import { AddressForm } from "./AddressForm";
 import { AllergenChoice, DietChoice } from "./choices";
 
@@ -20,17 +20,30 @@ export function Setup() {
   }, [needs, editing, next, go]);
   const step = editing ? "ADDRESS_REQUIRED" : needs;
   const steps = ["SIGN_IN_REQUIRED", "ADDRESS_REQUIRED", "PREFERENCES_REQUIRED"];
+  const progress = !editing && step && (
+    <div className="col g8">
+      <p className="soft">
+        Step {steps.indexOf(step) + 1} of 3 before your first order
+      </p>
+      <ol className="setupSteps" aria-hidden="true">
+        {steps.map((s, i) => (
+          <li key={s} className={i <= steps.indexOf(step) ? "on" : ""} />
+        ))}
+      </ol>
+    </div>
+  );
+  if (step === "SIGN_IN_REQUIRED")
+    return (
+      <main style={{ width: "100%" }}>
+        <SignIn inSetup>{progress}</SignIn>
+      </main>
+    );
   return (
     <main
       className="page enter col g24"
       style={{ width: "100%", maxWidth: 640 }}
     >
-      {!editing && step && (
-        <p className="soft">
-          Step {steps.indexOf(step) + 1} of 3 before your first order
-        </p>
-      )}
-      {step === "SIGN_IN_REQUIRED" && <SignIn inSetup />}
+      {progress}
       {step === "ADDRESS_REQUIRED" && (
         <>
           <h1 className="d1">Where should we deliver?</h1>

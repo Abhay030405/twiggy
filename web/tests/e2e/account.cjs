@@ -52,8 +52,14 @@ const url = process.env.BASE_URL || "http://127.0.0.1:8080";
     await p.getByText("Step 1 of 3").waitFor();
     await shot("a3-signup");
     await p.getByLabel("Email").fill(email);
-    await p.getByLabel("Password").fill(password);
-    await main.getByRole("button", { name: "Create account" }).last().click();
+    await p.getByLabel("Password", { exact: true }).fill(password);
+    await p.getByLabel("Your bag").getByText(/Kadai paneer/).waitFor();
+    await button("Show password").click();
+    assert.equal(
+      await p.getByLabel("Password", { exact: true }).getAttribute("type"),
+      "text",
+    );
+    await button("Create account").click();
 
     // An address needs a pin as well as text.
     await p.getByText("Step 2 of 3").waitFor();
@@ -134,9 +140,17 @@ const url = process.env.BASE_URL || "http://127.0.0.1:8080";
     });
     await q.goto(url + "/order/#/checkout");
     await q.getByRole("button", { name: "Sign in to order" }).click();
-    await q.getByRole("button", { name: "Sign in", exact: true }).first().click();
+    // A taken email says so and leads to signing in.
     await q.getByLabel("Email").fill(email);
-    await q.getByLabel("Password").fill(password);
+    await q.getByLabel("Password", { exact: true }).fill(password);
+    await q.getByRole("button", { name: "Create account" }).click();
+    await q.getByText("An account already uses this email.").waitFor();
+    await q.getByRole("button", { name: "Sign in instead" }).click();
+    await q.getByLabel("Email").fill(email);
+    await q.getByLabel("Password", { exact: true }).fill("wrong-password");
+    await q.locator("form").getByRole("button", { name: "Sign in" }).click();
+    await q.getByText(/email and password don’t match/).waitFor();
+    await q.getByLabel("Password", { exact: true }).fill(password);
     await q.locator("form").getByRole("button", { name: "Sign in" }).click();
     await q.getByText(/^Flat 9, Indiranagar/).waitFor();
     assert.equal(

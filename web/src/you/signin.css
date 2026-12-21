@@ -1,0 +1,139 @@
+.auth {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  width: 100%;
+  min-height: calc(100vh - 77px);
+}
+.authForm {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  padding: 48px clamp(16px, 4vw, 64px);
+}
+.authBody {
+  display: grid;
+  gap: 30px;
+  width: 100%;
+  max-width: 440px;
+  animation: enter 0.42s var(--ease);
+}
+.authBody .d1 {
+  font-size: clamp(36px, 3.3vw, 46px);
+}
+/* Labels are bold, but what people type is not. */
+.tw .authBody .field {
+  height: 56px;
+  font-size: 18px;
+  font-weight: 400;
+}
+.secret {
+  position: relative;
+}
+.tw .secret .field {
+  padding-right: 76px;
+}
+.tw .secret button {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 68px;
+  text-align: center;
+  font-weight: 600;
+  color: var(--herb);
+}
+.enough {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  color: var(--soft);
+  transition: color 0.2s;
+}
+.enough svg {
+  opacity: 0.35;
+  transition: opacity 0.2s;
+}
+.enough.ok {
+  color: var(--herb);
+}
+.enough.ok svg {
+  opacity: 1;
+}
+.authMore {
+  display: grid;
+  justify-items: start;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.authTable {
+  position: relative;
+  overflow: hidden;
+  background: var(--herb-d);
+}
+.authTable > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: fade 0.6s;
+}
+.slip {
+  position: absolute;
+  left: clamp(16px, 3vw, 44px);
+  bottom: clamp(16px, 3vw, 44px);
+  display: grid;
+  gap: 14px;
+  width: min(360px, calc(100% - 32px));
+  padding: 24px;
+  border-radius: 10px;
+  background: var(--paper);
+}
+.slip ul {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.slip li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.setupSteps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.setupSteps li {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+}
+.setupSteps li.on {
+  background: var(--tomato);
+}
+@media (max-width: 760px) {
+  .auth {
+    grid-template-columns: 1fr;
+    min-height: 0;
+  }
+  .authForm {
+    padding: 28px 16px 48px;
+  }
+  .authTable {
+    order: -1;
+    height: 128px;
+  }
+  /* The heading already says the bag comes along. */
+  .slip {
+    display: none;
+  }
+}
+.authTabs {
+  padding: 8px 16px 0;
+}
+@media (min-width: 761px) {
+  .authTabs {
+    display: none;
+  }
+}
