@@ -30,6 +30,7 @@ export function OrderMap({ ids }: { ids: string[] }) {
   const box = useRef<HTMLDivElement>(null);
   const riders = useRef<Record<string, Marker>>({});
   const [routes, setRoutes] = useState<Route[]>([]);
+  const [note, setNote] = useState("");
   const key = ids.join();
   // A cancellation takes the rider off the map.
   const stage = ids
@@ -57,6 +58,7 @@ export function OrderMap({ ids }: { ids: string[] }) {
     const node = box.current;
     if (!routes.length || !node) return;
     let made: Map | null = null;
+    setNote("");
     let current = true;
     const spots = [routes[0].home, ...routes.map((r) => r.kitchen)];
     const lats = spots.map((s) => s[0]);
@@ -79,6 +81,7 @@ export function OrderMap({ ids }: { ids: string[] }) {
         cooperativeGestures: true,
       },
       () => current,
+      setNote,
     ).then((drawn) => {
       if (!current || !drawn) return;
       const map = (made = drawn.map);
@@ -143,6 +146,7 @@ export function OrderMap({ ids }: { ids: string[] }) {
   return (
     <section className="orderMap" aria-label="Delivery map">
       <div ref={box} className="mapBox" />
+      {note && <p role="status">{note}</p>}
       <ul>
         {routes.map((r) => (
           <li key={r.order_id}>

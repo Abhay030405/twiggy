@@ -173,8 +173,16 @@ const url = process.env.BASE_URL || "http://127.0.0.1:8080";
       };
     });
     await plain.goto(url + "/order/#/setup/address");
-    await plain.getByText("The map can’t be shown here.").waitFor();
+    await plain.getByText("The map can’t be shown in this browser.").waitFor();
     await plain.close();
+    // A page left open during an update says to refresh, not a blank map.
+    const old = await q.context().newPage();
+    await old.goto(url + "/order/#/account");
+    await old.getByRole("button", { name: "Sign out" }).waitFor();
+    await old.route("**/_next/static/**", (r) => r.fulfill({ status: 404 }));
+    await old.evaluate(() => (location.hash = "#/setup/address"));
+    await old.getByText("Refresh the page to see it.").waitFor();
+    await old.close();
     if (process.env.SHOTS)
       await q.screenshot({ path: process.env.SHOTS + "/a8-phone.png" });
     assert.deepEqual(errors, []);

@@ -31,10 +31,9 @@ export function PinMap({
       "Map. Use the arrow keys to move it under the pin.",
       { center: [lng, lat], zoom, scrollZoom: { around: "center" } },
       () => current,
+      setNote,
     ).then((drawn) => {
-      if (!current) return;
-      if (!drawn)
-        return setNote("The map can’t be shown here. Use your location instead.");
+      if (!current || !drawn) return;
       const made = (map.current = drawn.map);
       made.touchZoomRotate.enable({ around: "center" });
       // Only a move by the person counts as choosing, not a resized window.

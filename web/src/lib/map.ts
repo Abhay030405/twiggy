@@ -51,14 +51,22 @@ function recolour(style: StyleSpecification): StyleSpecification {
   return style;
 }
 
-/** A street map in the site's colours, or null if this browser can't draw one. */
+/** A street map in the site's colours. `failed` hears why there isn't one. */
 export async function drawMap(
   container: HTMLElement,
   label: string,
   options: Partial<MapOptions>,
   wanted: () => boolean,
+  failed: (why: string) => void,
 ): Promise<{ map: Map; lib: typeof import("maplibre-gl") } | null> {
-  const lib = await import("maplibre-gl");
+  let lib: typeof import("maplibre-gl");
+  try {
+    lib = await import("maplibre-gl");
+  } catch {
+    // Usually a page left open while the site was updated.
+    if (wanted()) failed("The map didn’t load. Refresh the page to see it.");
+    return null;
+  }
   if (!wanted()) return null;
   lib.setWorkerUrl("/map/maplibre-gl-worker.mjs");
   try {
@@ -79,9 +87,14 @@ export async function drawMap(
     );
     map.setStyle(STREETS, { transformStyle: (_, next) => recolour(next) });
     map.once("load", () => (container.dataset.ready = "yes"));
+    map.on("error", () => {
+      if (!map.style?.loaded() && wanted())
+        failed("The streets didn’t load. Check your internet connection.");
+    });
     return { map, lib };
   } catch {
     container.replaceChildren();
+    failed("The map can’t be shown in this browser.");
     return null;
   }
 }
