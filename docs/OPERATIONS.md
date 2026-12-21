@@ -1,0 +1,77 @@
+# Docker and operations
+
+The [local database](../compose.yaml) is the first runnable dependency. The [production template](../deploy/compose.production.yaml) specifies the release contract for the [target architecture](../ARCHITECTURE.md). It needs real application images, database roles, secrets and DNS before deployment. Example image names are placeholders.
+
+## Verify the scaffold
+
+Run from the repository root. These two checks parse the Compose models without connecting to the engine.
+
+```sh
+docker compose config --quiet
+docker compose --env-file deploy/.env.example -f deploy/compose.production.yaml config --quiet
+```
+
+With a Docker engine, run the [local quick start](../README.md#local-database) and the proxy validation in [CI](../.github/workflows/scaffold.yml). The local PostgreSQL entrypoint loads [pg_trgm](../deploy/postgres/01-extensions.sql) on first initialization. On an existing volume, apply the idempotent SQL as an authorized database administrator and verify with the similarity query. Changing an environment variable does not rotate an existing database password.
+
+## Image contracts
+
+| Container | Build and runtime requirements |
+|---|---|
+| `db` | PostgreSQL 16, persistent `pgdata`, TLS or private-network access only. No production host port. Use the same reviewed image digest for restore tests. |
+| `migrate` | Same image as API, contains Alembic, migrations and CLI. Run `alembic upgrade head` once with a migration-only credential. Fail the release on nonzero exit. |
+| `api` | Build `api/Dockerfile` from the repository root. Multi-stage Python 3.12 build with locked dependencies, no compilers in runtime. Run as UID/GID 10001 with a read-only filesystem and writable temporary directory. Include `app.main:app`, `uvicorn` and the Python health probe. |
+| `edge` | Build `web/Dockerfile` from the root. Compile React with a locked Node toolchain and `npm ci`. Copy only the generated assets into `/srv` of a pinned Caddy 2 image. Mount the [Caddyfile](../deploy/Caddyfile) read-only. Persist certificate data and config. |
+
+Both Dockerfiles are planned alongside the first application code. Keep the root [.dockerignore](../.dockerignore) effective by using the repository as the build context and copying only required paths. Build for the actual host CPU architecture. Publish immutable image digests after tests. Keep provider keys out of the frontend bundle and build arguments.
+
+Use [Compose dependency conditions](https://docs.docker.com/compose/how-tos/startup-order/) for the initial sequence of healthy DB → successful migration → ready API → Caddy. Readiness must allow initial catalog provisioning. Check catalog completeness independently before serving traffic. [Caddy reverse proxy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) forwards API, MCP and health paths without rewriting them. Verify SSE delivery from a second network before launch.
+
+## First release on an always-on host
+
+1. Verify an approved VM, storage budget, clock synchronization and DNS. Allow public TCP 80/443, restrict SSH to administrators and keep the database private. Use a separate staging host or isolated project, volume, credentials and hostname.
+2. Copy `deploy/.env.example` to ignored `deploy/.env` on the host. Replace all image references with reviewed digests and set the actual DNS hostname. Validate the resolved image list before pulling. Never use the example registry as a deployment target.
+3. Provision four private files under `deploy/secrets/`. Use a random database administrator password in `db_admin`, distinct database URLs in `migration_url` and `runtime_url`, and the model credential in `provider_key`. URLs use host `db`, database `twiggy` and the application's selected async driver. Grant read access only to the intended container identity. Implement file-based settings in Alembic and the API and test access as UID 10001.
+4. Start `db` alone. As administrator create separate login roles for migrations and runtime. Let the migrator own the application schema. Grant runtime only schema usage, required table DML and sequence access through scoped grants and default privileges. Deny role creation and DDL. Verify a runtime schema change fails. Keep the administrator secret out of application containers.
+5. Back up existing state. Run the migration and review its exit status. Use the planned seed CLI as a one-off job with appropriate catalog write permissions and a read-only input mount. Check revision, row counts, injection audit and repeatability. Do not reseed on every container restart.
+6. Start API then edge, check certificate issuance and verify `/healthz`, `/readyz`, unauthenticated MCP rejection, eval token issuance, tool discovery, search, checkout, retry and SSE reconnect. Use disposable simulated profiles. Record revision, digests and smoke results.
+
+Use the production selector consistently. The following **future deployment commands** assume the prerequisites above. Pause after starting the DB to provision the roles. Pause after migration to seed and validate the catalog. The last command starts only the two remaining services after the earlier checks.
+
+```sh
+docker compose --env-file deploy/.env -f deploy/compose.production.yaml config --images
+docker compose --env-file deploy/.env -f deploy/compose.production.yaml pull
+docker compose --env-file deploy/.env -f deploy/compose.production.yaml up -d --wait db
+docker compose --env-file deploy/.env -f deploy/compose.production.yaml run --rm --no-deps migrate
+docker compose --env-file deploy/.env -f deploy/compose.production.yaml up -d --no-deps --wait api
+docker compose --env-file deploy/.env -f deploy/compose.production.yaml up -d --no-deps edge
+```
+
+## Delivery pipeline
+
+The current workflow checks infrastructure only. Expand it as each component lands.
+
+1. **Pull request** — lint and type-check Python and TypeScript, verify migration history, run unit, property, PostgreSQL, MCP and browser tests. Use fixtures for provider calls. Check for committed secrets and vulnerable dependencies.
+2. **Release candidate** — build once, generate a software inventory, scan images, record digests and stage those exact images. Exercise five intents, boundary totals, cross-client edits and a lost checkout response. Keep paid tests on trusted workflows with explicit cost and timeout limits.
+3. **Promotion** — serialize deployments. Use a restricted deploy account with verified SSH host keys, protected environment credentials and a backup checkpoint. Run additive migrations compatible with the previous API. Delay dropping old fields until rollback is unnecessary. Smoke test externally before recording the release as good.
+
+## Operating targets and response
+
+These are initial acceptance targets to test on the chosen VM. No production performance has been measured.
+
+| Signal | Initial target or trigger | Response |
+|---|---|---|
+| Availability | Probe every 5 minutes from outside. Alert after two failures. | Check DNS, certificate, Caddy, process and database in order. |
+| Latency | With 20 concurrent clients for 10 minutes, p95 catalog and cart reads below 500 ms, excluding model time. | Inspect slow SQL, pool wait and CPU. Bound agent concurrency before increasing workers. |
+| Reliability | 5xx above 1% for 5 minutes at meaningful volume, or a failed checkout probe | Pause rollout, inspect request IDs and compare previous release. |
+| Integrity | Any duplicate, wrong-owner or policy-violating order | Suspend placement on all interfaces, preserve evidence, investigate, add regression and retest before reopening. |
+| Events | Connected cart updates within 2 seconds at p95 | Check listener and ticker lag. Reconcile using durable state and cursors. |
+| Storage | Disk above 80% or latest backup older than 26 hours | Check volume growth, rotated logs and backup delivery. Test restoration. |
+
+Implement `/healthz` for process liveness and `/readyz` for database connectivity and supported schema. A provider outage should degrade chat independently. Emit structured logs with request ID, client type, command, result code, duration and release revision. Use low-cardinality metrics for blocks, conflicts, provider limits, token cost and connection pressure. Exclude raw prompts, authentication headers, addresses, audio and quote IDs. Keep detailed diagnostics private.
+
+## Recovery and rollback
+
+- **Lost response during placement** — retry with the same confirmation ID. Inspect the existing order before any new preview. Never repeat an uncertain cart increment without reconciliation.
+- **Bad application release** — stop promotion. Restore the previous API and edge image digests, verify schema compatibility and repeat external smoke tests. Prefer a forward migration for data fixes. Never automatically downgrade the database or overwrite live state with a backup.
+- **Failed migration** — leave traffic on the compatible release where safe, inspect migration state and repair in staging before resuming. A single VM may require a maintenance window.
+- **Host loss** — target at most 24 hours of data loss and two hours to recover for this simulator. Schedule nightly encrypted off-host `pg_dump -Fc` backups, retain seven daily copies and record checksums. Keep role provisioning, secrets and deployment manifests recoverable separately. Restore into an empty isolated DB, verify schema, catalog totals, ownership, event continuity and order uniqueness, then run checkout and tracking probes before switching traffic. Record actual duration and loss window. These targets require a successful rehearsal.

@@ -1,0 +1,18 @@
+{$PUBLIC_HOST} {
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy same-origin
+        X-Frame-Options DENY
+    }
+
+    @backend path /api /api/* /mcp /mcp/* /healthz /readyz
+    handle @backend {
+        reverse_proxy api:8000
+    }
+
+    handle {
+        root * /srv
+        try_files {path} /index.html
+        file_server
+    }
+}

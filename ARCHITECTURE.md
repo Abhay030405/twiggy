@@ -1,0 +1,148 @@
+# Twiggy Genie architecture
+
+**Proposed target for the [implementation plan](IMPLEMENTATION_PLAN.md).** This is the design contract for the application to be built. The repository currently contains infrastructure templates and module directories.
+
+## Deployment and code boundaries
+
+```mermaid
+flowchart TD
+    Browser[React web app] -->|HTTPS session and SSE| Edge[Caddy]
+    External[Inspector, Cursor, Claude, evaluator] -->|HTTPS bearer| Edge
+    Edge -->|static assets| Web[React build]
+    subgraph API [One FastAPI process]
+        HTTP[REST and SSE]
+        MCP[Stateless MCP endpoint]
+        Agent[Genie turn handler]
+        Service[Catalog, cart, checkout and orders]
+        Rules[Pure policy functions]
+        Events[Listener and order ticker]
+        HTTP -->|chat| Agent
+        Agent -->|HTTP MCP client| MCP
+        HTTP -->|commerce| Service
+        MCP --> Service
+        Service --> Rules
+        Events --> HTTP
+    end
+    Edge -->|/api| HTTP
+    Edge -->|/mcp| MCP
+    Agent -->|minimal context| Providers[LLM and optional speech]
+    Service -->|transaction| DB[(PostgreSQL 16)]
+    DB -->|notification| Events
+    Events -->|read and persist due transitions| DB
+```
+
+Use Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2 async, Alembic and the official Python MCP SDK. Pin a tested dependency set in a lockfile. Use the [Streamable HTTP binding](https://modelcontextprotocol.io/specification/latest/basic/transports) with JSON tool responses and explicit resource IDs. Keep browser event streams separate from MCP transport. Test the exact mounted path, including absence of unintended redirects.
+
+One process keeps the initial ticker and deployment simple. PostgreSQL owns all state required after a restart. Genie calls a fixed internal URL over async HTTP. Never hold a transaction, DB connection or synchronous worker while waiting for the model or a nested MCP call. Cap simultaneous agent turns so external clients and checkout retain capacity.
+
+## Identity and authorization
+
+| Surface | Identity | Controls |
+|---|---|---|
+| Web `/api` | Opaque server session | Secure, HttpOnly, SameSite cookie, CSRF protection and origin validation for writes. Rotate at sign-in and revoke at logout. Use [Argon2id for passwords](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html). |
+| External `/mcp` | Bearer token | Issue `twg_` plus 32 random bytes encoded for transport. Return once, store SHA-256 digest, scope, expiry and revocation. Missing or invalid credential returns 401. Test the challenge and client compatibility against the brief. |
+| Genie → `/mcp` | Short-lived user-scoped delegation | Bind to session, user and conversation. Grant the model loop only allowed tools. Keep the placement scope in the trusted confirmation handler. |
+| `POST /api/eval/token` | Isolated test identity | Validate `{diet, allergens, city, budget}`, normalize city case, default budget to ₹500, derive coordinates from that city's mean and return `{"token":"…" }`. Rate-limit and expire test accounts after the evaluation window. |
+
+Derive the actor from authentication. Require it in every user-owned repository call. Query by owner and resource together. Return identical not-found responses for inaccessible and unknown IDs. Reject unexpected fields such as caller-supplied owner, unit price, address or preapproval. Never send credentials, full addresses, raw restaurant descriptions or confirmation IDs to the model. Limit sign-up, login, eval provisioning and model calls separately by IP and identity.
+
+## Public tools and services
+
+REST routes below are proposed. Preserve exact required MCP names. Generate both adapters from shared typed request and result models with examples, limits, error codes and next actions. Mark reads and destructive actions appropriately. Tool hints do not enforce policy.
+
+| MCP tool | REST equivalent under `/api` | Minimum contract |
+|---|---|---|
+| `search_restaurants` | `GET /restaurants` | query, city, cuisine, diet, max_price, min_rating, max_eta_minutes, spice_min/max, open_only, sort_by, limit → eligible dishes, counts, distance, status and ETA |
+| `get_menu` | `GET /restaurants/{id}/menu` | restaurant_id → cleaned menu with eligibility reasons, prices and IDs. Separate unavailable items from recommendations. |
+| `add_to_cart` | `POST /cart/items` | dish_id, quantity → versioned cart or typed failure with up to three eligible alternatives |
+| `view_cart` | `GET /cart` | lines, version, total, ETA and warnings |
+| `preview_order` | `POST /previews` | quote, expiry, confirmation_id, destination summary, ETA breakdown and requires_high_value_ack |
+| `place_order` | `POST /orders` | confirmation_id, acknowledge_high_value → stable order ID, status and ETA |
+| `track_order` | `GET /orders/{id}` | order_id, default latest owned order → timeline and remaining minutes |
+| `cancel_order` | `POST /orders/{id}/cancel` | order_id, reason → cancelled or too late |
+
+Add `update_cart_item`, `clear_cart` and `get_profile` first. Add `get_usual`, `get_suggestions` and `create_group_order` with their features. Accept case-insensitive catalog IDs after canonicalization. Treat opaque tokens and confirmation IDs as case-sensitive. Bound response sizes and include a continuation cursor where needed.
+
+A blocked command returns a stable code, a human explanation and a next action. Example for an illustrative request with no eligible substitutes in that restaurant:
+
+```json
+{
+  "code": "ALLERGEN_CONFLICT",
+  "message": "This dish lists shellfish. Your cart has not changed.",
+  "alternatives": [],
+  "next_action": "search_restaurants"
+}
+```
+
+## Storage contract
+
+```mermaid
+erDiagram
+    USERS ||--|| PROFILES : has
+    USERS ||--o{ API_TOKENS : owns
+    USERS ||--o{ CARTS : owns
+    CARTS ||--o{ CART_ITEMS : contains
+    RESTAURANTS ||--o{ DISHES : offers
+    DISHES ||--o{ CART_ITEMS : identifies
+    CARTS ||--o{ ORDER_PREVIEWS : quotes
+    ORDER_PREVIEWS ||--o| ORDERS : authorizes
+    ORDERS ||--|{ ORDER_EVENTS : records
+    USERS ||--o{ CONVERSATIONS : owns
+    CONVERSATIONS ||--o{ TURNS : records
+```
+
+- **Identity** — version profiles when diet, exclusions, city or destination change. Keep sessions and tokens separately revocable. Index token digest uniquely.
+- **Catalog** — preserve dataset IDs. Check price, spice and prep bounds. Index city and availability, trigram name search and tagged exclusions. Store cleaned text and flags separately from restricted raw input.
+- **Cart** — enforce one open cart per user via partial unique index, unique `(cart_id, dish_id)` and quantity checks. Use composite foreign keys to keep lines in the cart restaurant. Store active constraints, revision and versioned mutation history for evals.
+- **Preview and order** — store owner, cart ID and version, profile revision, policy revision, expiry, consumed time and canonical quote snapshot. Orders retain the item and address snapshot and a unique non-null confirmation reference. Add a unique cart reference if checkout closes the cart permanently.
+- **Agent and events** — enforce unique `(conversation_id, client_turn_id)`. Store quote reference, approval stage and distinct approval turn IDs. Deduplicate order events by order and status. Persist a per-user stream cursor with durable changes. Limit sensitive data retention.
+
+## Checkout and concurrency
+
+The preview is a quote. Its existence alone does not establish human consent.
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant Genie as Genie controller
+    participant MCP as MCP service
+    participant DB as PostgreSQL
+    Genie->>MCP: preview_order
+    MCP->>DB: Validate and save quote for 5 minutes
+    MCP-->>Genie: Quote, revision, expiry and amount
+    Genie-->>User: Show server quote and ask
+    User->>Genie: Explicit affirmative turn
+    opt Amount above ₹2,000
+        Genie-->>User: Repeat exact amount and ask again
+        User->>Genie: Distinct affirmative turn
+    end
+    Genie->>MCP: place_order with bound quote
+    MCP->>DB: Lock, recheck, insert order, close cart and emit event
+    DB-->>MCP: Commit
+    MCP-->>Genie: Stable order ID
+    Genie-->>User: Show order and timeline
+```
+
+**Preview.** Generate `cnf_` plus 128 random bits. Use a canonical serialization of ordered dish IDs, quantities, current unit prices, restaurant, destination, total, ETA inputs, cart version and constraint revisions. Persist a digest and the quote the user saw. Changing a line and then reverting it still advances the version. Expire at database time plus five minutes.
+
+**Genie.** Bind the pending approval to actor, conversation and preview. Atomically advance the approval stage only for a new, matching user turn. A duplicated first turn cannot supply the second approval. Check stored approvals in the placement service for delegated Genie credentials. Persist the pending command so a lost reply can be recovered with the same confirmation ID.
+
+**Independent MCP.** Require the owner’s valid quote and `acknowledge_high_value=true` above ₹2,000. Explain the second prompt in the tool description and error. External assistants control their own conversation. A boolean and quote ID cannot prove the user answered twice. If real-money orders are introduced, require a separate authenticated user approval screen bound to the quote before external placement.
+
+**Placement transaction**
+
+1. Locate the quote by actor and ID. Acquire locks in consistent order across all writers — profile, original cart, preview, then relevant catalog rows in sorted order. Re-read after locking. Include closed carts for retry lookup.
+2. If already consumed, return its existing order even after expiry. Otherwise reject expired, closed or changed state. Use the database clock after lock acquisition.
+3. Reprice using authoritative rows. Check hours policy, diet, exclusions, explicit limits, quote digest, approval stage and high-value acknowledgement. Return `CART_CHANGED` or `PREVIEW_EXPIRED` with a re-preview action when appropriate.
+4. Insert the order, mark the quote used, close the cart, save the initial timeline event and enqueue its stream change in **one commit**. Issue no network calls inside the transaction.
+5. Return the committed ID. If the response is lost, retry the same quote. Two different valid previews for a single cart must still yield one order because the first transaction closes that cart. For add/edit commands use owner-scoped idempotency keys and expected versions where available. Without a retry key, reread before retrying a non-idempotent add.
+
+## Tracking, events and degradation
+
+At placement store UTC transition instants for PLACED, ACCEPTED (+20 seconds), PREPARING (+45 seconds), OUT_FOR_DELIVERY (+longest prep) and DELIVERED (+prep and travel). Scale simulated offsets by a positive `SIM_SPEED` once. Preserve quoted real-world ETA separately. Under the order lock, cancel only while the clock-derived state is PLACED or ACCEPTED. At exactly the preparation instant cancellation fails. CANCELLED is terminal.
+
+The ticker persists missing transitions in time order after a restart. A [PostgreSQL notification](https://www.postgresql.org/docs/16/sql-notify.html) carries only an opaque wake-up ID. Allocate stream sequence numbers by locking the user's stream row in the same transaction as the change. Fetch authorized rows after the last delivered cursor on reconnect and periodically after missed wake-ups. If history expired, refetch cart and order snapshots. Never hold a DB connection per browser stream.
+
+Use `POST /api/chat` for turns and `GET /api/events` for authenticated SSE. Persist `cart-updated`, `confirm-required` and `order-status`. Keep `text-delta`, `tool-start` and `tool-end` transient, with a saved final response for refresh. Heartbeat every 15 seconds and disconnect slow consumers with a bounded queue. Test timing through the public proxy.
+
+On LLM failure keep manual browsing, cart and tracking available. If PostgreSQL fails, fail readiness and reject writes. If the ticker stalls, reads still derive status from time. Add replicas only after measured saturation. Before scaling out, coordinate the ticker via a database lease, share rate limits and test multi-worker SSE replay. A single VM remains a single point of failure.

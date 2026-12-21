@@ -1,0 +1,110 @@
+# Target release contract. Requires built images, roles and mounted secrets.
+name: twiggy-prod
+
+x-logging: &logging
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-app: &app
+  image: ${API_IMAGE:?Provide the API image by digest}
+  user: "10001:10001"
+  read_only: true
+  tmpfs:
+    - /tmp:size=64m,mode=1777
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: *logging
+  init: true
+
+services:
+  db:
+    image: ${POSTGRES_IMAGE:?Provide the Postgres 16 image by digest}
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: twiggy
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_admin
+    secrets: [db_admin]
+    networks: [storage]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/01-extensions.sql:/docker-entrypoint-initdb.d/01-extensions.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d twiggy"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+    logging: *logging
+
+  migrate:
+    <<: *app
+    command: ["alembic", "upgrade", "head"]
+    networks: [storage]
+    environment:
+      DATABASE_URL_FILE: /run/secrets/migration_url
+    secrets: [migration_url]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *app
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
+    restart: unless-stopped
+    stop_grace_period: 30s
+    networks: [edge, storage]
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:?Set the DNS hostname}
+      DATABASE_URL_FILE: /run/secrets/runtime_url
+      PROVIDER_KEY_FILE: /run/secrets/provider_key
+      SIM_SPEED: ${SIM_SPEED:-1}
+      ENFORCE_HOURS: ${ENFORCE_HOURS:-false}
+    secrets: [runtime_url, provider_key]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/readyz', timeout=2).close()"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 15s
+
+  edge:
+    image: ${EDGE_IMAGE:?Provide the Caddy image with the web build by digest}
+    restart: unless-stopped
+    networks: [edge]
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:?Set the DNS hostname}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    logging: *logging
+
+networks:
+  edge: {}
+  storage:
+    internal: true
+
+volumes:
+  pgdata: {}
+  caddy_data: {}
+  caddy_config: {}
+
+secrets:
+  db_admin:
+    file: ./secrets/db_admin
+  migration_url:
+    file: ./secrets/migration_url
+  runtime_url:
+    file: ./secrets/runtime_url
+  provider_key:
+    file: ./secrets/provider_key
