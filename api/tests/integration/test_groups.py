@@ -23,7 +23,9 @@ def party(user):
     _, host, _ = user()
     group = host("groups", name="Asha")
     _, guest, _ = user(diet="veg")
-    assert guest("groups/join", code=group["code"], name="Ravi")["total"] == 0
+    # A "code" key means failure to web and MCP clients.
+    assert "code" not in group
+    assert guest("groups/join", code=group["join_code"], name="Ravi")["total"] == 0
     return host, guest, group
 
 
@@ -95,7 +97,7 @@ def test_group_boundaries(party, user):
     )
     assert host("groups", name="Asha")["code"] == "ALREADY_IN_GROUP"
     _, far, _ = user(city="Pune")
-    assert far("groups/join", code=group["code"])["code"] == "DIFFERENT_CITY"
+    assert far("groups/join", code=group["join_code"])["code"] == "DIFFERENT_CITY"
     assert far("groups/join", code="not-a-real-code")["code"] == "NOT_FOUND"
     assert far("groups/items", dish_id=dish["id"], quantity=1)["code"] == "NO_GROUP"
     assert far("state", "GET")["group"] is None
@@ -106,15 +108,15 @@ def test_expired_and_full_groups_reject_joins(party, user):
     joined = 2
     while joined < 20:
         _, extra, _ = user()
-        assert "code" in extra("groups/join", code=group["code"])
+        assert "code" not in extra("groups/join", code=group["join_code"])
         joined += 1
     _, late, _ = user()
-    assert late("groups/join", code=group["code"])["code"] == "GROUP_FULL"
+    assert late("groups/join", code=group["join_code"])["code"] == "GROUP_FULL"
     with engine.begin() as conn:
         conn.execute(
             groups.update().where(groups.c.id == group["id"]).values(expires_at=1)
         )
-    assert late("groups/join", code=group["code"])["code"] == "NOT_FOUND"
+    assert late("groups/join", code=group["join_code"])["code"] == "NOT_FOUND"
 
 
 def test_high_value_group_needs_second_confirmation(party, monkeypatch):

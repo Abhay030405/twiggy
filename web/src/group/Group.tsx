@@ -12,7 +12,7 @@ type Member = {
 };
 export type GroupState = {
   id: string;
-  code: string;
+  join_code: string;
   city: string;
   restaurant: string | null;
   status: "open" | "locked" | "ordered";
@@ -92,7 +92,7 @@ export function Group({ group, busy, act }: Props) {
         <p>
           <button
             onClick={async () => {
-              const link = `${location.origin}/#join=${group.code}`;
+              const link = `${location.origin}/#join=${group.join_code}`;
               await navigator.clipboard?.writeText(link).then(
                 () => copy(true),
                 () => copy(false),
@@ -101,7 +101,7 @@ export function Group({ group, busy, act }: Props) {
           >
             {copied ? "Link copied" : "Copy invite link"}
           </button>
-          <code> {group.code}</code>
+          <code> {group.join_code}</code>
         </p>
       )}
       {group.restaurant && <p>{group.restaurant}</p>}

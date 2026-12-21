@@ -119,7 +119,8 @@ def view(conn, group, viewer):
         order = {k: placed[k] for k in ("order_id", "status", "total", "eta")}
     return dict(
         id=group.id,
-        code=group.code,
+        # Results use a plain "code" key only for errors.
+        join_code=group.code,
         city=group.city,
         restaurant=venue.get("name"),
         status=group.status,
