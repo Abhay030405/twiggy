@@ -6,5 +6,77 @@ https://creativecommons.org/licenses/by/2.0/
 upma.jpg: "Upma" by Intodustin, Wikimedia Commons, CC BY-SA 4.0, resized.
 https://creativecommons.org/licenses/by-sa/4.0/
 
+alooparatha.jpg: "Amazing Aloo Paratha and Lovely Lassi" by Mahi Tatavarty, Wikimedia Commons, CC BY-SA 4.0, resized.
+https://commons.wikimedia.org/wiki/File:%22Amazing_Aloo_Paratha_and_Lovely_Lassi%22.jpg
+https://creativecommons.org/licenses/by-sa/4.0
+
+chettinad.jpg: "CHICKEN CHETTINAD - Mini Madras 2026-03-13" by Andy Li, Wikimedia Commons, CC0, resized.
+https://commons.wikimedia.org/wiki/File:CHICKEN_CHETTINAD_-_Mini_Madras_2026-03-13.jpg
+http://creativecommons.org/publicdomain/zero/1.0/deed.en
+
+kathiroll.jpg: "Chicken-kathi-roll-recipe" by Vivekpat30, Wikimedia Commons, CC BY-SA 4.0, resized.
+https://commons.wikimedia.org/wiki/File:Chicken-kathi-roll-recipe.jpg
+https://creativecommons.org/licenses/by-sa/4.0
+
+chole.jpg: "Bikaner chole bhature" by Aleemk72, Wikimedia Commons, CC BY-SA 4.0, resized.
+https://commons.wikimedia.org/wiki/File:Bikaner_chole_bhature.jpg
+https://creativecommons.org/licenses/by-sa/4.0
+
+dabeli.jpg: "Dhamakedar Dabeli" by Aparna Rao 72, Wikimedia Commons, CC BY-SA 4.0, resized.
+https://commons.wikimedia.org/wiki/File:Dhamakedar_Dabeli.jpg
+https://creativecommons.org/licenses/by-sa/4.0
+
+dalmakhani.jpg: "Dal Makhani (1)" by Miansari66, Wikimedia Commons, CC0, resized.
+https://commons.wikimedia.org/wiki/File:Dal_Makhani_(1).JPG
+http://creativecommons.org/publicdomain/zero/1.0/deed.en
+
+eggbiryani.jpg: "An Egg Biryani" by Thamizhpparithi Maari, Wikimedia Commons, CC BY-SA 4.0, resized.
+https://commons.wikimedia.org/wiki/File:An_Egg_Biryani.jpg
+https://creativecommons.org/licenses/by-sa/4.0
+
+jeerarice.jpg: "Jeera bhaat Cumin rice at Brasserie on 3 foods December 17 2026 Conrad Manila Pasay 09" by P1898, Wikimedia Commons, CC BY 4.0, resized.
+https://commons.wikimedia.org/wiki/File:Jeera_bhaat_Cumin_rice_at_Brasserie_on_3_foods_December_17_2026_Conrad_Manila_Pasay_09.jpg
+https://creativecommons.org/licenses/by/4.0
+
+kadaipaneer.jpg: "Green pepper Kadai paneer" by Thamizhpparithi Maari, Wikimedia Commons, CC BY-SA 4.0, resized.
+https://commons.wikimedia.org/wiki/File:Green_pepper_Kadai_paneer.jpg
+https://creativecommons.org/licenses/by-sa/4.0
+
+kungpao.jpg: "2016-09-17 Kung Bao chicken at Baifuyuan Restaurant anagoria" by Anagoria, Wikimedia Commons, CC BY 3.0, resized.
+https://commons.wikimedia.org/wiki/File:2016-09-17_Kung_Bao_chicken_at_Baifuyuan_Restaurant_anagoria.jpg
+https://creativecommons.org/licenses/by/3.0
+
+lemonrice.jpg: "Indian Cuisine (23)" by AmanAgrahari01, Wikimedia Commons, CC BY-SA 4.0, resized.
+https://commons.wikimedia.org/wiki/File:Indian_Cuisine_(23).jpg
+https://creativecommons.org/licenses/by-sa/4.0
+
+muttonbiryani.jpg: "Bashmoti chal diye Biriyani" by Avaya2024, Wikimedia Commons, CC BY-SA 4.0, resized.
+https://commons.wikimedia.org/wiki/File:Bashmoti_chal_diye_Biriyani.jpg
+https://creativecommons.org/licenses/by-sa/4.0
+
+panipuri.jpg: "202402172037 IMG 4214" by ウィ貴公子, Wikimedia Commons, CC BY-SA 4.0, resized.
+https://commons.wikimedia.org/wiki/File:202402172037_IMG_4214.jpg
+https://creativecommons.org/licenses/by-sa/4.0
+
+chikki.jpg: "Gur Badam or Chikki" by Pinakpani, Wikimedia Commons, CC BY-SA 4.0, resized.
+https://commons.wikimedia.org/wiki/File:Gur_Badam_or_Chikki.jpg
+https://creativecommons.org/licenses/by-sa/4.0
+
+quinoa.jpg: "Banh Mi Burger & Quinoa Tabbouleh (15839231859)" by Mack Male from Edmonton, AB, Canada, Wikimedia Commons, CC BY-SA 2.0, resized.
+https://commons.wikimedia.org/wiki/File:Banh_Mi_Burger_%26_Quinoa_Tabbouleh_(15839231859).jpg
+https://creativecommons.org/licenses/by-sa/2.0
+
+rasmalai.jpg: "Angor rasmalai 02" by Vis M, Wikimedia Commons, CC BY-SA 4.0, resized.
+https://commons.wikimedia.org/wiki/File:Angor_rasmalai_02.jpg
+https://creativecommons.org/licenses/by-sa/4.0
+
+roganjosh.jpg: "Mutton Rogan Josh - Mohali 2016-08-07 9110" by Biswarup Ganguly, Wikimedia Commons, CC BY 3.0, resized.
+https://commons.wikimedia.org/wiki/File:Mutton_Rogan_Josh_-_Mohali_2016-08-07_9110.JPG
+https://creativecommons.org/licenses/by/3.0
+
+vadapav.jpg: "Vaulting Vadapav" by Mahi Tatavarty, Wikimedia Commons, CC BY-SA 4.0, resized.
+https://commons.wikimedia.org/wiki/File:%22Vaulting_Vadapav%22.jpg
+https://creativecommons.org/licenses/by-sa/4.0
+
 All other photos: Unsplash, used under the Unsplash License, resized.
 https://unsplash.com/license
