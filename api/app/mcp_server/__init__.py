@@ -1,10 +1,12 @@
-from contextvars import ContextVar
-from typing import Literal, Annotated
-from types import SimpleNamespace
 import os
-from pydantic import Field
+from contextvars import ContextVar
+from types import SimpleNamespace
+from typing import Annotated, Literal
+
 from mcp.server import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
+from pydantic import Field
+
 from ..cart import run
 from ..db import transact
 
@@ -19,17 +21,35 @@ def tool(fn):
 
 
 def execute(name, args):
-    return transact(actor.get(), lambda s: run(s,name,SimpleNamespace(**args)),
-                    name not in {"search_restaurants","get_profile","view_cart","get_menu","track_order"})
+    return transact(
+        actor.get(),
+        lambda s: run(s, name, SimpleNamespace(**args)),
+        name
+        not in {
+            "search_restaurants",
+            "get_profile",
+            "view_cart",
+            "get_menu",
+            "track_order",
+        },
+    )
 
 
 @tool
-def search_restaurants(query: str="", city: str="", cuisine: str="",
-                       diet: Literal["nonveg","veg","jain","eggetarian"]="nonveg",
-                       max_price: int=999999, min_rating: float=0, max_eta_minutes: int=999,
-                       spice_min: int=0, spice_max: int=5, open_only: bool=True,
-                       sort_by: Literal["rating","price","eta"]="rating",
-                       limit: Annotated[int, Field(ge=1,le=50)]=12) -> dict:
+def search_restaurants(
+    query: str = "",
+    city: str = "",
+    cuisine: str = "",
+    diet: Literal["nonveg", "veg", "jain", "eggetarian"] = "nonveg",
+    max_price: int = 999999,
+    min_rating: float = 0,
+    max_eta_minutes: int = 999,
+    spice_min: int = 0,
+    spice_max: int = 5,
+    open_only: bool = True,
+    sort_by: Literal["rating", "price", "eta"] = "rating",
+    limit: Annotated[int, Field(ge=1, le=50)] = 12,
+) -> dict:
     """Find eligible open venues and dishes in your city. Select by dish ID."""
     return execute("search_restaurants", locals())
 
@@ -41,19 +61,35 @@ def get_menu(restaurant_id: str) -> dict:
 
 
 @tool
+def get_suggestions() -> dict:
+    """Rank eligible dishes for the current meal slot and optional weather."""
+    from ..catalog.suggest import suggestions
+
+    return suggestions(execute("get_profile", {}))
+
+
+@tool
+def get_usual() -> dict:
+    """Find recent, frequently ordered dishes still eligible under the current profile."""
+    return execute("get_usual", locals())
+
+
+@tool
 def get_profile() -> dict:
     """View dietary and delivery constraints."""
     return execute("get_profile", locals())
 
 
 @tool
-def add_to_cart(dish_id: str, quantity: Annotated[int, Field(ge=1,le=20)]=1) -> dict:
+def add_to_cart(dish_id: str, quantity: Annotated[int, Field(ge=1, le=20)] = 1) -> dict:
     """Increment a dish quantity. Check the cart before retrying."""
     return execute("add_to_cart", locals())
 
 
 @tool
-def update_cart_item(dish_id: str, quantity: Annotated[int,Field(ge=0,le=20)]) -> dict:
+def update_cart_item(
+    dish_id: str, quantity: Annotated[int, Field(ge=0, le=20)]
+) -> dict:
     """Set an existing line quantity. Zero removes it."""
     return execute("update_cart_item", locals())
 
@@ -77,24 +113,36 @@ def preview_order() -> dict:
 
 
 @tool
-def place_order(confirmation_id: str, acknowledge_high_value: bool=False) -> dict:
+def place_order(confirmation_id: str, acknowledge_high_value: bool = False) -> dict:
     """Place only after consent to this exact quote. Acknowledge only after a second yes above ₹2,000."""
     return execute("place_order", locals())
 
 
 @tool
-def track_order(order_id: str="") -> dict:
+def track_order(order_id: str = "") -> dict:
     """Track an order or the latest one if omitted."""
     return execute("track_order", locals())
 
 
 @tool
-def cancel_order(order_id: str, reason: str="") -> dict:
+def cancel_order(order_id: str, reason: str = "") -> dict:
     """Cancel an explicitly requested order before preparation begins."""
     return execute("cancel_order", locals())
 
 
-hosts = ["127.0.0.1:*","localhost:*","testserver","twiggy.internal",os.getenv("PUBLIC_HOST","localhost")]
-http = server.streamable_http_app(stateless_http=True,json_response=True,
-    transport_security=TransportSecuritySettings(allowed_hosts=hosts,
-        allowed_origins=["https://"+h for h in hosts]+["http://localhost:*","http://127.0.0.1:*"]))
+hosts = [
+    "127.0.0.1:*",
+    "localhost:*",
+    "testserver",
+    "twiggy.internal",
+    os.getenv("PUBLIC_HOST", "localhost"),
+]
+http = server.streamable_http_app(
+    stateless_http=True,
+    json_response=True,
+    transport_security=TransportSecuritySettings(
+        allowed_hosts=hosts,
+        allowed_origins=["https://" + h for h in hosts]
+        + ["http://localhost:*", "http://127.0.0.1:*"],
+    ),
+)

@@ -1,6 +1,7 @@
 import os
 import secrets
 import time
+
 from ..catalog import dishes, restaurants
 from ..policy import violations
 
@@ -10,14 +11,22 @@ if SPEED <= 0:
 
 
 def cart(s):
-    lines = [dict(dishes[k], quantity=q) for k,q in s["cart"].items()]
+    lines = [dict(dishes[k], quantity=q) for k, q in s["cart"].items()]
     total = sum(d["price"] * d["quantity"] for d in lines)
     prep = max((d["prep_minutes"] for d in lines), default=0)
     r = restaurants[lines[0]["restaurant_id"]] if lines else {}
     travel = r.get("travel", 0)
-    return dict(lines=lines, total=total, version=s["version"], eta=prep+travel,
-                eta_breakdown=dict(prep=prep, travel=travel, distance_km=r.get("distance_km",0)),
-                over_budget=total > s["profile"]["budget"], deliver_to=s["profile"]["city"]+" centre")
+    return dict(
+        lines=lines,
+        total=total,
+        version=s["version"],
+        eta=prep + travel,
+        eta_breakdown=dict(
+            prep=prep, travel=travel, distance_km=r.get("distance_km", 0)
+        ),
+        over_budget=total > s["profile"]["budget"],
+        deliver_to=s["profile"]["city"] + " centre",
+    )
 
 
 def status(order):
@@ -34,107 +43,176 @@ def run(s, tool, a):
         return p
     if tool == "view_cart":
         return cart(s)
+    if tool == "get_usual":
+        scores = {}
+        for order in s["orders"].values():
+            if order.get("cancelled"):
+                continue
+            age = time.time() - order["timeline"]["PLACED"]
+            for line in order["lines"]:
+                k = line["id"]
+                scores[k] = scores.get(k, 0) + line["quantity"] * 0.5 ** (age / 604800)
+        return {
+            "dishes": [
+                dishes[k]
+                for k in sorted(scores, key=scores.get, reverse=True)
+                if k in dishes
+                and not violations(
+                    p, dishes[k], restaurants[dishes[k]["restaurant_id"]]
+                )
+                and dishes[k]["price"] <= p.get("cap", 999999)
+            ][:3]
+        }
     if tool == "get_menu":
         r = restaurants.get(a.restaurant_id.upper())
         if not r:
-            return {"code":"NOT_FOUND"}
+            return {"code": "NOT_FOUND"}
         items = []
         for d in dishes.values():
             if d["restaurant_id"] == r["id"]:
-                reasons = violations(p,d,r)
-                items.append(dict(d,safe_for_you=not reasons,reasons=reasons))
-        return dict(r,dishes=items)
+                reasons = violations(p, d, r)
+                items.append(dict(d, safe_for_you=not reasons, reasons=reasons))
+        return dict(r, dishes=items)
     if tool == "search_restaurants":
         matches = []
         hidden = 0
         for d in dishes.values():
             r = restaurants[d["restaurant_id"]]
-            if r["city"] != p["city"] or (a.city and a.city.lower()!=r["city"].lower()):
+            if r["city"] != p["city"] or (
+                a.city and a.city.lower() != r["city"].lower()
+            ):
                 continue
-            if a.query.lower() not in " ".join([d["name"],r["name"],r["cuisine"],d["id"]]).lower():
+            if (
+                a.query.lower()
+                not in " ".join([d["name"], r["name"], r["cuisine"], d["id"]]).lower()
+            ):
                 continue
-            if a.cuisine.lower() not in r["cuisine"].lower() or r["rating"] < a.min_rating:
+            if (
+                a.cuisine.lower() not in r["cuisine"].lower()
+                or r["rating"] < a.min_rating
+            ):
                 continue
-            if not a.spice_min <= d["spice_level"] <= a.spice_max or d["eta"]>a.max_eta_minutes:
+            if (
+                not a.spice_min <= d["spice_level"] <= a.spice_max
+                or d["eta"] > a.max_eta_minutes
+            ):
                 continue
-            if d["price"]>min(a.max_price,p.get("cap",999999)):
+            if d["price"] > min(a.max_price, p.get("cap", 999999)):
                 continue
-            if violations(p,d,r) or violations(dict(p,diet=a.diet),d,r):
+            if violations(p, d, r) or violations(dict(p, diet=a.diet), d, r):
                 hidden += 1
                 continue
-            matches.append(dict(d, distance_km=r["distance_km"],is_open=True))
-        matches.sort(key=lambda d: d[a.sort_by] if a.sort_by!="rating" else -d["rating"])
-        selected = matches[:a.limit]
-        return dict(dishes=selected,hidden=hidden,count=len(matches),
-                    restaurants=[restaurants[k] for k in dict.fromkeys(d["restaurant_id"] for d in selected)])
-    if tool in ("add_to_cart","update_cart_item","clear_cart"):
+            matches.append(dict(d, distance_km=r["distance_km"], is_open=True))
+        matches.sort(
+            key=lambda d: d[a.sort_by] if a.sort_by != "rating" else -d["rating"]
+        )
+        selected = matches[: a.limit]
+        return dict(
+            dishes=selected,
+            hidden=hidden,
+            count=len(matches),
+            restaurants=[
+                restaurants[k]
+                for k in dict.fromkeys(d["restaurant_id"] for d in selected)
+            ],
+        )
+    if tool in ("add_to_cart", "update_cart_item", "clear_cart"):
         items = s["cart"].copy()
         if tool == "clear_cart":
             items.clear()
-            for key in ("cap","max_eta","min_spice"):
-                p.pop(key,None)
+            for key in ("cap", "max_eta", "min_spice"):
+                p.pop(key, None)
         else:
             k = a.dish_id.upper()
-            if k not in dishes or (tool=="update_cart_item" and k not in items):
-                return {"code":"NOT_FOUND"}
-            q = a.quantity + (items.get(k,0) if tool=="add_to_cart" else 0)
-            if not 0 <= q <= 20 or (tool=="add_to_cart" and a.quantity==0):
-                return {"code":"INVALID_QUANTITY"}
+            if k not in dishes or (tool == "update_cart_item" and k not in items):
+                return {"code": "NOT_FOUND"}
+            q = a.quantity + (items.get(k, 0) if tool == "add_to_cart" else 0)
+            if not 0 <= q <= 20 or (tool == "add_to_cart" and a.quantity == 0):
+                return {"code": "INVALID_QUANTITY"}
             d = dishes[k]
             if q:
-                reasons = violations(p,d,restaurants[d["restaurant_id"]])
+                reasons = violations(p, d, restaurants[d["restaurant_id"]])
                 if reasons:
-                    return dict(code="BLOCKED",reasons=reasons)
-                if any(dishes[i]["restaurant_id"]!=d["restaurant_id"] for i in items):
-                    return {"code":"DIFFERENT_RESTAURANT"}
+                    choices = [
+                        other
+                        for other in dishes.values()
+                        if other["restaurant_id"] == d["restaurant_id"]
+                        and other["price"] * q <= p.get("cap", 999999)
+                        and not violations(
+                            p, other, restaurants[other["restaurant_id"]]
+                        )
+                    ]
+                    choices.sort(key=lambda other: abs(other["price"] - d["price"]))
+                    return dict(
+                        code="BLOCKED", reasons=reasons, alternatives=choices[:3]
+                    )
+                if any(dishes[i]["restaurant_id"] != d["restaurant_id"] for i in items):
+                    return {"code": "DIFFERENT_RESTAURANT"}
                 items[k] = q
             else:
                 items.pop(k)
-        if sum(dishes[k]["price"]*q for k,q in items.items())>p.get("cap",999999):
-            return {"code":"OVER_LIMIT"}
-        s.update(cart=items,version=s["version"]+1,quote=None)
+        if sum(dishes[k]["price"] * q for k, q in items.items()) > p.get("cap", 999999):
+            return {"code": "OVER_LIMIT"}
+        s.update(cart=items, version=s["version"] + 1, quote=None)
         return cart(s)
-    if tool in ("track_order","cancel_order"):
+    if tool in ("track_order", "cancel_order"):
         orders = s["orders"]
-        oid = a.order_id or (next(reversed(orders),None) if tool=="track_order" else None)
+        oid = a.order_id or (
+            next(reversed(orders), None) if tool == "track_order" else None
+        )
         if oid not in orders:
-            return {"code":"NOT_FOUND"}
+            return {"code": "NOT_FOUND"}
         o = orders[oid]
-        if tool=="cancel_order":
-            if status(o)["status"] not in ("PLACED","ACCEPTED","CANCELLED"):
-                return {"code":"TOO_LATE"}
-            o.update(cancelled=True,reason=a.reason)
+        if tool == "cancel_order":
+            if status(o)["status"] not in ("PLACED", "ACCEPTED", "CANCELLED"):
+                return {"code": "TOO_LATE"}
+            o.update(cancelled=True, reason=a.reason)
         return status(o)
-    if tool=="place_order":
+    if tool == "place_order":
         for o in s["orders"].values():
-            if o["confirmation_id"]==a.confirmation_id:
+            if o["confirmation_id"] == a.confirmation_id:
                 return status(o)
         quote = s["quote"]
-        if not quote or quote["confirmation_id"]!=a.confirmation_id:
-            return {"code":"CART_CHANGED"}
-        if quote["expires_at"]<=time.time():
-            return {"code":"PREVIEW_EXPIRED"}
+        if not quote or quote["confirmation_id"] != a.confirmation_id:
+            return {"code": "CART_CHANGED"}
+        if quote["expires_at"] <= time.time():
+            return {"code": "PREVIEW_EXPIRED"}
+    if tool not in ("place_order", "preview_order"):
+        raise ValueError("Unknown command")
     basket = cart(s)
     if not basket["lines"]:
-        return {"code":"EMPTY_CART"}
-    if basket["total"]>p.get("cap",999999) or any(violations(p,d,restaurants[d["restaurant_id"]]) for d in basket["lines"]):
-        return {"code":"BLOCKED"}
-    high = basket["total"]>2000
-    if tool=="preview_order":
-        s["quote"] = dict(basket,confirmation_id="cnf_"+secrets.token_hex(16),
-                          expires_at=time.time()+300,requires_high_value_ack=high)
+        return {"code": "EMPTY_CART"}
+    if basket["total"] > p.get("cap", 999999) or any(
+        violations(p, d, restaurants[d["restaurant_id"]]) for d in basket["lines"]
+    ):
+        return {"code": "BLOCKED"}
+    high = basket["total"] > 2000
+    if tool == "preview_order":
+        s["quote"] = dict(
+            basket,
+            confirmation_id="cnf_" + secrets.token_hex(16),
+            expires_at=time.time() + 300,
+            requires_high_value_ack=high,
+        )
         return s["quote"]
-    if any(quote[k]!=v for k,v in basket.items()):
-        return {"code":"CART_CHANGED"}
+    if any(quote[k] != v for k, v in basket.items()):
+        return {"code": "CART_CHANGED"}
     if high and not a.acknowledge_high_value:
-        return {"code":"CONFIRM_AGAIN"}
-    oid = "ord_"+secrets.token_hex(8)
+        return {"code": "CONFIRM_AGAIN"}
+    oid = "ord_" + secrets.token_hex(8)
     now = time.time()
-    offsets = dict(PLACED=0,ACCEPTED=20,PREPARING=45,
-                   OUT_FOR_DELIVERY=basket["eta_breakdown"]["prep"]*60,DELIVERED=basket["eta"]*60)
-    order = dict(quote,order_id=oid,timeline={k:now+v/SPEED for k,v in offsets.items()})
+    offsets = dict(
+        PLACED=0,
+        ACCEPTED=20,
+        PREPARING=45,
+        OUT_FOR_DELIVERY=basket["eta_breakdown"]["prep"] * 60,
+        DELIVERED=basket["eta"] * 60,
+    )
+    order = dict(
+        quote, order_id=oid, timeline={k: now + v / SPEED for k, v in offsets.items()}
+    )
     s["orders"][oid] = order
-    s.update(cart={},quote=None,version=s["version"]+1)
-    for key in ("cap","max_eta","min_spice"):
-        p.pop(key,None)
+    s.update(cart={}, quote=None, version=s["version"] + 1)
+    for key in ("cap", "max_eta", "min_spice"):
+        p.pop(key, None)
     return status(order)
