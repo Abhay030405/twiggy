@@ -1,12 +1,13 @@
 "use client";
-import { inr, short } from "../lib/dish";
+import { byKitchen, inr, short } from "../lib/dish";
 import { useTwiggy } from "../order/store";
 import { Allergens, Note, Stepper, useDialog } from "../ui/parts";
 
 export function Bag() {
-  const { state, bagOpen, openBag, undo, setUndo, refill, go, step, kitchens, lead } =
+  const { state, bagOpen, openBag, undo, setUndo, refill, go, step, lead } =
     useTwiggy();
   const { lines, total, eta, over_budget } = state.cart;
+  const several = byKitchen(lines).length > 1;
   const close = () => openBag(false);
   const box = useDialog<HTMLElement>(bagOpen, close);
   return (
@@ -66,43 +67,50 @@ export function Bag() {
             </div>
           ) : (
             <div className="col g16">
-              <p className="soft">
-                From{" "}
-                <button
-                  className="b plink"
-                  style={{ textDecoration: "underline" }}
-                  onClick={() => go("kitchen", lines[0].restaurant_id)}
-                >
-                  {kitchens.find((k) => k.id === lines[0].restaurant_id)?.name ??
-                    lines[0].restaurant}
-                </button>
-              </p>
-              <div>
-                {lines.map((d) => (
-                  <div className="bline" key={d.id}>
-                    <p className="b">{d.name}</p>
-                    <p className="num b">{inr(d.price * d.quantity)}</p>
-                    <div style={{ gridColumn: "1/-1" }}>
-                      <Allergens dish={d} />
-                    </div>
-                    <Stepper dish={d} named />
+              {byKitchen(lines).map((k) => (
+                <section key={k.id} aria-label={"From " + k.name}>
+                  <p className="soft">
+                    From{" "}
                     <button
-                      className="link sm"
-                      aria-label={"Remove " + short(d)}
-                      onClick={() => step(d, -d.quantity)}
+                      className="b plink"
+                      style={{ textDecoration: "underline" }}
+                      onClick={() => go("kitchen", k.id)}
                     >
-                      Remove
+                      {k.name}
                     </button>
-                  </div>
-                ))}
-              </div>
+                    {several && `, about ${k.eta} min`}
+                  </p>
+                  {k.lines.map((d) => (
+                    <div className="bline" key={d.id}>
+                      <p className="b">{d.name}</p>
+                      <p className="num b">{inr(d.price * d.quantity)}</p>
+                      <div style={{ gridColumn: "1/-1" }}>
+                        <Allergens dish={d} />
+                      </div>
+                      <Stepper dish={d} named />
+                      <button
+                        className="link sm"
+                        aria-label={"Remove " + short(d)}
+                        onClick={() => step(d, -d.quantity)}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                </section>
+              ))}
+              {several && (
+                <p className="sm soft">
+                  Each kitchen delivers separately. You confirm once.
+                </p>
+              )}
               <div className="sum">
                 <div className="row between">
                   <span>Delivery</span>
                   <span>Free</span>
                 </div>
                 <div className="row between">
-                  <span>Arrives in about</span>
+                  <span>{several ? "All here in about" : "Arrives in about"}</span>
                   <span className="b num">{eta} min</span>
                 </div>
                 <div className="row between t1">

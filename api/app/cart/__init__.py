@@ -8,6 +8,7 @@ from ..catalog import dishes, restaurants
 from ..policy import violations
 
 IST = timezone(timedelta(hours=5, minutes=30))
+MAX_KITCHENS = 3
 SPEED = float(os.getenv("SIM_SPEED", "1"))
 if SPEED <= 0:
     raise ValueError("SIM_SPEED must be positive")
@@ -16,17 +17,31 @@ if SPEED <= 0:
 def cart(s):
     lines = [dict(dishes[k], quantity=q) for k, q in s["cart"].items()]
     total = sum(d["price"] * d["quantity"] for d in lines)
-    prep = max((d["prep_minutes"] for d in lines), default=0)
-    r = restaurants[lines[0]["restaurant_id"]] if lines else {}
-    travel = r.get("travel", 0)
+    kitchens = []
+    for venue in dict.fromkeys(d["restaurant_id"] for d in lines):
+        r = restaurants[venue]
+        own = [d for d in lines if d["restaurant_id"] == venue]
+        prep = max(d["prep_minutes"] for d in own)
+        kitchens.append(
+            dict(
+                restaurant_id=venue,
+                restaurant=r["name"],
+                total=sum(d["price"] * d["quantity"] for d in own),
+                eta=prep + r["travel"],
+                prep=prep,
+                travel=r["travel"],
+                distance_km=r["distance_km"],
+            )
+        )
+    # Every kitchen delivers separately. The bag is complete with the slowest.
+    last = max(kitchens, key=lambda k: k["eta"], default={})
     return dict(
         lines=lines,
         total=total,
         version=s["version"],
-        eta=prep + travel,
-        eta_breakdown=dict(
-            prep=prep, travel=travel, distance_km=r.get("distance_km", 0)
-        ),
+        eta=last.get("eta", 0),
+        eta_breakdown={k: last.get(k, 0) for k in ("prep", "travel", "distance_km")},
+        kitchens=kitchens,
         over_budget=total > s["profile"]["budget"],
         deliver_to=s["profile"]["city"] + " centre",
     )
@@ -55,7 +70,13 @@ def status(order):
     for stage, at in order["timeline"].items():
         if time.time() >= at:
             current = stage
-    return dict(order, status="CANCELLED" if order.get("cancelled") else current)
+    cancelled = order.get("cancelled")
+    # There is no payment gateway. Placing an order counts as paying for it.
+    return dict(
+        order,
+        status="CANCELLED" if cancelled else current,
+        payment="REFUNDED" if cancelled else "PAID",
+    )
 
 
 def spending(s):
@@ -242,8 +263,13 @@ def run(s, tool, a):
                     return dict(
                         code="BLOCKED", reasons=reasons, alternatives=choices[:3]
                     )
-                if any(dishes[i]["restaurant_id"] != d["restaurant_id"] for i in items):
-                    return {"code": "DIFFERENT_RESTAURANT"}
+                venues = {dishes[i]["restaurant_id"] for i in items}
+                if venues and d["restaurant_id"] not in venues:
+                    # Another kitchen means another delivery, so it is opt-in.
+                    if not getattr(a, "separate_kitchen", False):
+                        return {"code": "DIFFERENT_RESTAURANT"}
+                    if len(venues) >= MAX_KITCHENS:
+                        return {"code": "TOO_MANY_KITCHENS"}
                 items[k] = q
             else:
                 items.pop(k)
@@ -291,18 +317,45 @@ def run(s, tool, a):
             requires_high_value_ack=high,
         )
         return s["quote"]
-    if any(quote[k] != v for k, v in basket.items()):
+    if any(quote.get(k) != v for k, v in basket.items()):
         return {"code": "CART_CHANGED"}
     if high and not a.acknowledge_high_value:
         return {"code": "CONFIRM_AGAIN"}
-    oid = "ord_" + secrets.token_hex(8)
     now = time.time()
-    order = dict(
-        quote,
-        order_id=oid,
-        timeline={k: now + v for k, v in offsets(basket).items()},
-    )
-    s["orders"][oid] = order
+    placed = []
+    for i, k in enumerate(basket["kitchens"]):
+        venue = k["restaurant_id"]
+        items = {
+            d: q for d, q in s["cart"].items() if dishes[d]["restaurant_id"] == venue
+        }
+        own = cart(dict(s, cart=items))
+        # One approval, one order per kitchen. The last keeps the approved ID, so a
+        # retry finds it. The others derive theirs from it, which stays unique.
+        final = i == len(basket["kitchens"]) - 1
+        cid = quote["confirmation_id"] + ("" if final else f":{i + 1}")
+        start = now + i / 1000
+        placed.append(
+            {
+                **quote,
+                **own,
+                "confirmation_id": cid,
+                "order_id": "ord_" + secrets.token_hex(8),
+                "timeline": {stage: start + at for stage, at in offsets(own).items()},
+            }
+        )
+    for order in placed:
+        if len(placed) > 1:
+            order["also"] = [
+                dict(
+                    order_id=o["order_id"],
+                    restaurant=o["lines"][0]["restaurant"],
+                    total=o["total"],
+                    eta=o["eta"],
+                )
+                for o in placed
+                if o is not order
+            ]
+        s["orders"][order["order_id"]] = order
     s.update(cart={}, quote=None, version=s["version"] + 1)
     release(p)
     return status(order)

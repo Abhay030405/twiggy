@@ -13,6 +13,8 @@ export type Answer = Reply & {
   quote?: Quote & Cart & { deliver_to: string };
   order?: Order;
   plan?: MealPlan;
+  /** Set when a dish comes from another kitchen and Genie asks what to do. */
+  clash?: { dish_id: string; quantity: number; restaurant: string };
   choice?: { ids: string[]; version: number };
 };
 export type RequestTurn = {

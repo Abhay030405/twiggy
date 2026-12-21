@@ -22,6 +22,7 @@ export type Profile = {
   budget: number;
 };
 export type Cart = {
+  kitchens?: { restaurant_id: string; restaurant: string; total: number; eta: number }[];
   lines: Line[];
   total: number;
   eta: number;
@@ -48,6 +49,19 @@ export type Order = {
   lines: Line[];
   deliver_to: string;
   timeline: Record<Stage, number>;
+  payment?: "PAID" | "REFUNDED";
+  /** Orders placed by the same confirmation at other kitchens. */
+  also?: { order_id: string; restaurant: string; total: number; eta: number }[];
+};
+export type Route = {
+  order_id: string;
+  restaurant: string;
+  kitchen: [number, number];
+  home: [number, number];
+  distance_km: number;
+  leaves: number;
+  arrives: number;
+  cancelled: boolean;
 };
 export type Member = {
   name: string;
@@ -75,6 +89,8 @@ export type ServerState = {
   cart: Cart;
   quote: Quote | null;
   order: Order | null;
+  /** Every delivery from the latest checkout. */
+  orders?: Order[];
   group: GroupOrder | null;
   email: string | null;
 };
@@ -131,7 +147,8 @@ export type Spending = {
 export type Reply = { message: string; action: string; table?: Table };
 
 const messages: Record<string, string> = {
-  DIFFERENT_RESTAURANT: "One order can only come from one kitchen.",
+  DIFFERENT_RESTAURANT: "That dish comes from another kitchen.",
+  TOO_MANY_KITCHENS: "A bag can hold up to 3 kitchens.",
   CART_CHANGED: "Your bag changed while you were deciding. Check it again.",
   PREVIEW_EXPIRED: "That price was held for 5 minutes and has run out.",
   TOO_LATE: "The kitchen has started, so this order can’t be cancelled now.",

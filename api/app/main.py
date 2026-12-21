@@ -18,7 +18,7 @@ from .agent import Turn
 from .agent.stream import handle
 from .auth import Credentials, cookie, login, personal, register, revoke
 from .cart import cart, release, status
-from .catalog import cities, restaurants
+from .catalog import centres, cities, restaurants
 from .db import (
     create,
     email_of,
@@ -192,6 +192,13 @@ def snapshot(s):
         profile=s["profile"],
         quote=s["quote"],
         order=status(latest) if latest else None,
+        # Every delivery from the latest checkout, the latest first.
+        orders=[
+            status(s["orders"][k])
+            for k in [latest["order_id"], *(o["order_id"] for o in latest.get("also", []))]
+        ]
+        if latest
+        else [],
         seq=s["seq"],
     )
 
@@ -361,6 +368,25 @@ def history():
 def tracking(order_id: str):
     return validated_command(
         "track_order", {"order_id": "" if order_id == "latest" else order_id}
+    )
+
+
+@app.get("/api/orders/{order_id}/map")
+def delivery_map(order_id: str):
+    """Where a delivery starts and ends, and when the simulated rider travels."""
+    o = validated_command("track_order", {"order_id": order_id})
+    if "code" in o:
+        raise HTTPException(404)
+    venue = restaurants[o["lines"][0]["restaurant_id"]]
+    return dict(
+        order_id=o["order_id"],
+        restaurant=venue["name"],
+        kitchen=[venue["lat"], venue["lng"]],
+        home=centres[venue["city"]],
+        distance_km=venue["distance_km"],
+        leaves=o["timeline"]["OUT_FOR_DELIVERY"],
+        arrives=o["timeline"]["DELIVERED"],
+        cancelled=o["status"] == "CANCELLED",
     )
 
 

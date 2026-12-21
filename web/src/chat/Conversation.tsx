@@ -1,8 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
 import { api, type Order } from "../lib/api";
-import { short, inr } from "../lib/dish";
+import { byKitchen, short, inr } from "../lib/dish";
 import { useNow, useTwiggy } from "../order/store";
+import { OrderMap } from "../cart/OrderMap";
 import type { Chat } from "./useChat";
 import type { Trace } from "./stream";
 import "./conversation.css";
@@ -67,11 +68,22 @@ const stages = [
   "DELIVERED",
   "CANCELLED",
 ];
-function Timeline({ order }: { order: Order }) {
+type Delivery = Pick<Order, "order_id" | "total"> & {
+  status: Order["status"];
+  restaurant: string;
+};
+/** One entry per kitchen, all from the same confirmation. */
+const deliveries = (o: Order): Delivery[] => [
+  ...(o.also ?? []).map((k) => ({ ...k, status: "PLACED" as const })),
+  { ...o, restaurant: o.lines[0].restaurant },
+];
+function Timeline({ order }: { order: Delivery }) {
   const { updates, streamRevision, state, offline, go } = useTwiggy();
   const [saved, save] = useState(order.status);
   const id = order.order_id;
-  const latest = state.order?.order_id === id ? state.order.status : undefined;
+  const latest = (state.orders ?? [state.order]).find(
+    (o) => o?.order_id === id,
+  )?.status;
   const status =
     stages[
       Math.max(
@@ -96,7 +108,7 @@ function Timeline({ order }: { order: Order }) {
   return (
     <div className="chatTimeline" aria-live="polite">
       <b>
-        Order {id.slice(-6)} · {inr(order.total)}
+        {order.restaurant} · {inr(order.total)}
       </b>
       <p>
         {offline ? "Last known status" : "Simulated delivery"} ·{" "}
@@ -116,7 +128,7 @@ function Timeline({ order }: { order: Order }) {
         </ol>
       )}
       {latest && (
-        <button className="link" onClick={() => go("track")}>
+        <button className="link" onClick={() => go("track", id)}>
           View order
           {["PLACED", "ACCEPTED"].includes(status) ? " or cancel" : ""}
         </button>
@@ -154,7 +166,20 @@ export function Conversation({ chat }: { chat: Chat }) {
               .some(
                 (next) =>
                   next.answer?.order?.order_id === m.answer?.order?.order_id,
-              ) && <Timeline order={m.answer.order} />}
+              ) &&
+            deliveries(m.answer.order).map((o) => (
+              <Timeline key={o.order_id} order={o} />
+            ))}
+          {m.answer?.clash && i === messages.length - 1 && !thinking && (
+            <div className="row wrap g16">
+              <button className="link" onClick={() => say("Order from both")}>
+                Order from both
+              </button>
+              <button className="link" onClick={() => say("Start a new bag")}>
+                Start a new bag
+              </button>
+            </div>
+          )}
         </div>
       ))}
       {thinking && (
@@ -180,6 +205,8 @@ export function ChatBag({ chat }: { chat: Chat }) {
   const now = useNow(1000);
   const q = chat.latest?.quote;
   const cart = q ?? state.cart;
+  const placed = chat.latest?.order;
+  const kitchens = byKitchen(placed?.lines ?? cart.lines);
   const seconds = q ? Math.ceil(q.expires_at - now) : 0;
   const valid =
     q &&
@@ -198,12 +225,30 @@ export function ChatBag({ chat }: { chat: Chat }) {
       <h2 className="d1">
         {q ? "Review your bag" : chat.latest?.order ? "Your order" : "Your bag"}
       </h2>
-      {(chat.latest?.order?.lines ?? cart.lines).map((line) => (
-        <div key={line.id} className="receiptLine">
-          <span>
-            {line.quantity} × {short(line)}
-          </span>
-          <b>{inr(line.price * line.quantity)}</b>
+      {placed && (
+        <OrderMap ids={deliveries(placed).map((o) => o.order_id)} />
+      )}
+      {placed?.also?.map((o) => (
+        <div key={o.order_id} className="receiptLine">
+          <span>{o.restaurant}</span>
+          <b>{inr(o.total)}</b>
+        </div>
+      ))}
+      {kitchens.map((k) => (
+        <div key={k.id}>
+          {(kitchens.length > 1 || !!placed?.also?.length) && (
+            <p className="soft">
+              {k.name}, about {k.eta} min
+            </p>
+          )}
+          {k.lines.map((line) => (
+            <div key={line.id} className="receiptLine">
+              <span>
+                {line.quantity} × {short(line)}
+              </span>
+              <b>{inr(line.price * line.quantity)}</b>
+            </div>
+          ))}
         </div>
       ))}
       {!cart.lines.length && !chat.latest?.order && (
@@ -211,8 +256,19 @@ export function ChatBag({ chat }: { chat: Chat }) {
       )}
       <div className="receiptLine d2">
         <span>Total</span>
-        <span>{inr(chat.latest?.order?.total ?? cart.total)}</span>
+        <span>
+          {inr(
+            placed
+              ? deliveries(placed).reduce((n, o) => n + o.total, 0)
+              : cart.total,
+          )}
+        </span>
       </div>
+      {placed && (
+        <p>
+          {placed.payment === "REFUNDED" ? "Refunded" : "Paid"} (simulated)
+        </p>
+      )}
       {q && (
         <>
           <p>

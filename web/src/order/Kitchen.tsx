@@ -84,8 +84,8 @@ export function Kitchen({ id }: { id: string }) {
           </p>
           <div style={{ maxWidth: 460 }}>
             <Note>
-              One bag holds dishes from one kitchen, so everything arrives
-              together.
+              Dishes from here arrive together. Add another kitchen and it
+              delivers separately.
             </Note>
           </div>
         </div>

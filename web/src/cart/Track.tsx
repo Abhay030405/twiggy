@@ -3,6 +3,7 @@ import { useState } from "react";
 import { api, type Order, type Stage } from "../lib/api";
 import { clock, inr } from "../lib/dish";
 import { useNow, useTwiggy } from "../order/store";
+import { OrderMap } from "./OrderMap";
 import { Tick } from "../ui/icons";
 import { Dialog, Note } from "../ui/parts";
 
@@ -29,10 +30,16 @@ const titles = [
 ];
 
 export function Track() {
-  const { state, go, run, commit, load, again } = useTwiggy();
+  const { state, route, go, run, commit, load, again } = useTwiggy();
   const now = useNow(5000);
   const [asking, ask] = useState(false);
-  const { order } = state;
+  const [chosen, choose] = useState("");
+  const batch = state.orders?.length
+    ? state.orders
+    : state.order
+      ? [state.order]
+      : [];
+  const order = batch.find((o) => o.order_id === (chosen || route.id)) ?? batch[0];
   if (!order)
     return (
       <main className="page enter col g24" style={{ width: "100%" }}>
@@ -62,15 +69,28 @@ export function Track() {
   const cancel = () =>
     run(async () => {
       ask(false);
-      commit({
-        order: await api<Order>("tools/cancel_order", {
-          order_id: order.order_id,
-        }),
+      const done = await api<Order>("tools/cancel_order", {
+        order_id: order.order_id,
       });
+      if (state.order?.order_id === done.order_id) commit({ order: done });
       await load();
     });
   return (
     <main className="page enter col g32" style={{ width: "100%" }}>
+      {batch.length > 1 && (
+        <div className="tabs" role="group" aria-label="Your deliveries">
+          {batch.map((o) => (
+            <button
+              key={o.order_id}
+              className={o === order ? "on" : ""}
+              aria-pressed={o === order}
+              onClick={() => choose(o.order_id)}
+            >
+              {o.lines[0].restaurant}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="col g16" role="status">
         <span className={cancelled ? "stage red" : "stage ok"}>
           {cancelled ? "Cancelled" : "Order confirmed"}
@@ -80,12 +100,15 @@ export function Track() {
         </h1>
         <p className="lead">
           {cancelled
-            ? "The kitchen hadn’t started, and nothing was charged."
+            ? "The kitchen hadn’t started, so your payment is refunded."
             : at === 4
               ? "That’s everything. Hope it’s a good one."
               : `Arriving in about ${left} ${left === 1 ? "minute" : "minutes"}.${at ? "" : " We’ll update this page as it moves."}`}
         </p>
       </div>
+      {batch.some((o) => o.status !== "CANCELLED") && (
+        <OrderMap ids={batch.map((o) => o.order_id)} />
+      )}
       <div className="two">
         <section className="col g24">
           {cancelled ? (
@@ -153,6 +176,10 @@ export function Track() {
               </p>
             ))}
           </div>
+          <p className="row between">
+            <span>Payment</span>
+            <b className="b">{cancelled ? "Refunded" : "Paid"} (simulated)</b>
+          </p>
           <p className="sm soft" style={{ overflowWrap: "anywhere" }}>
             Order {order.order_id} · {order.deliver_to}
           </p>
@@ -182,7 +209,7 @@ export function Track() {
           <h2 className="d2">Cancel this order?</h2>
           <p>
             {at < 2
-              ? "The kitchen hasn’t started yet, so there’s still time. Nothing has been charged."
+              ? "The kitchen hasn’t started yet, so there’s still time. Your payment will be refunded."
               : "The kitchen has just started, so it’s too late to cancel."}
           </p>
           {at < 2 && (

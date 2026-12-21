@@ -146,7 +146,9 @@ const url = process.env.BASE_URL || "http://127.0.0.1:8080";
     await cancelled.waitFor();
     await p.reload();
     await cancelled.waitFor();
+    assert.equal(await p.getByLabel("Delivery map").count(), 0);
     await button("Orders", true).first().click();
+    await p.getByRole("heading", { name: "Past orders" }).waitFor();
     await p.getByText("Cancelled", { exact: true }).waitFor();
 
     // Every screen opens directly and fits a small phone.

@@ -346,7 +346,7 @@ function useStore(landing: boolean) {
       if (
         !had &&
         lines.length &&
-        lines[0].restaurant_id !== dish.restaurant_id
+        !lines.some((d) => d.restaurant_id === dish.restaurant_id)
       ) {
         openSheet(null);
         setClash({
@@ -368,7 +368,7 @@ function useStore(landing: boolean) {
       if (!had) fly?.();
     });
   }
-  const refill = (lines: Clash["lines"], clear: boolean) =>
+  const refill = (lines: Clash["lines"], clear: boolean, both = false) =>
     run(async () => {
       if (clear)
         commit({ cart: await api<Cart>("tools/clear_cart", {}), quote: null });
@@ -377,6 +377,7 @@ function useStore(landing: boolean) {
           cart: await api<Cart>("tools/add_to_cart", {
             dish_id: d.id,
             quantity: d.quantity,
+            separate_kitchen: both,
           }),
           quote: null,
         });
@@ -385,7 +386,10 @@ function useStore(landing: boolean) {
   /** Put a past order back. Asks first if that would replace another bag. */
   async function again(lines: Line[]) {
     const bag = live.current?.cart.lines ?? [];
-    if (bag.length && bag[0].restaurant_id !== lines[0].restaurant_id)
+    if (
+      bag.length &&
+      !bag.some((d) => d.restaurant_id === lines[0].restaurant_id)
+    )
       setClash({
         name: lines.length > 1 ? "That order" : lines[0].name,
         restaurant: lines[0].restaurant,

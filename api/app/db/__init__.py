@@ -96,12 +96,12 @@ sessions = Table(
     owned(index=True),
     Column("expires", BigInteger, nullable=False),
 )
-# One open cart per account. The composite key keeps every line in its restaurant.
+# One row per kitchen in the bag. The composite key keeps every line in its restaurant.
 carts = Table(
     "carts",
     metadata,
     owned(primary_key=True),
-    Column("restaurant_id", String(16), nullable=False),
+    Column("restaurant_id", String(16), primary_key=True),
     UniqueConstraint("owner", "restaurant_id", name="uq_carts_owner_restaurant"),
 )
 cart_items = Table(
@@ -371,8 +371,10 @@ def save(conn, owner, old, new):
         if new["cart"]:
             from ..catalog import dishes
 
-            venue = dishes[next(iter(new["cart"]))]["restaurant_id"]
-            conn.execute(insert(carts).values(owner=owner, restaurant_id=venue))
+            venues = dict.fromkeys(dishes[k]["restaurant_id"] for k in new["cart"])
+            conn.execute(
+                insert(carts), [dict(owner=owner, restaurant_id=v) for v in venues]
+            )
             conn.execute(
                 insert(cart_items),
                 [

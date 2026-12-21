@@ -93,6 +93,16 @@ class Breakdown(Record):
     distance_km: float
 
 
+class Kitchen(Record):
+    restaurant_id: str
+    restaurant: str
+    total: int
+    eta: int
+    prep: int
+    travel: int
+    distance_km: float
+
+
 class Cart(Record):
     lines: list[Line]
     total: int
@@ -101,6 +111,8 @@ class Cart(Record):
     eta_breakdown: Breakdown
     over_budget: bool
     deliver_to: str
+    # One entry per delivery. More than one only if the user asked for it.
+    kitchens: list[Kitchen] = Field(default_factory=list)
 
 
 class Quote(Cart):
@@ -122,6 +134,13 @@ class Share(Record):
     subtotal: int
 
 
+class Sibling(Record):
+    order_id: str
+    restaurant: str
+    total: int
+    eta: int
+
+
 class Order(Cart):
     # A group order has no single budget to compare with.
     over_budget: bool = False
@@ -130,10 +149,14 @@ class Order(Cart):
         "PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"
     ]
     timeline: Timeline
+    # Simulated. No payment gateway is connected.
+    payment: Literal["PAID", "REFUNDED"] = "PAID"
     cancelled: bool = False
     reason: str = ""
     # Who owes what. Empty unless friends ordered together.
     shares: list[Share] = Field(default_factory=list)
+    # Orders placed by the same approval at other kitchens.
+    also: list[Sibling] = Field(default_factory=list)
 
 
 class Member(Record):
@@ -225,6 +248,7 @@ class CartError(Record):
         "NOT_FOUND",
         "INVALID_QUANTITY",
         "DIFFERENT_RESTAURANT",
+        "TOO_MANY_KITCHENS",
         "OVER_LIMIT",
         "BLOCKED",
     ]

@@ -215,9 +215,15 @@ async def chat(app, token, turn, emit=lambda *_: None, lease=None, checkpoint=No
             return show(q, prefix)
 
         def show(q, prefix=""):
+            count = len(q.get("kitchens", []))
+            split = (
+                f" from {count} kitchens, arriving as separate deliveries"
+                if count > 1
+                else ""
+            )
             return reply(
                 prefix
-                + f"Your bag comes to ₹{q['total']:,}. Review it and say yes to place this simulated order.",
+                + f"Your bag comes to ₹{q['total']:,}{split}. Review it and say yes to place this simulated order.",
                 "preview",
                 quote=q,
             )
@@ -227,6 +233,14 @@ async def chat(app, token, turn, emit=lambda *_: None, lease=None, checkpoint=No
                 return reply(
                     "This preview is no longer valid. Please review your bag again.",
                     "blocked",
+                )
+            if also := order.get("also"):
+                parts = [*also, dict(order, restaurant=order["lines"][0]["restaurant"])]
+                times = ", ".join(
+                    f"{p['restaurant']} in about {p['eta']} minutes" for p in parts
+                )
+                return reply(
+                    f"Placed {len(parts)} orders. {times}.", "placed", order=order
                 )
             return reply(
                 f"Order placed! Estimated arrival in {order['eta']} minutes.",
@@ -253,6 +267,10 @@ async def chat(app, token, turn, emit=lambda *_: None, lease=None, checkpoint=No
                 history, token, turn.conversation_id, turn.reply_to
             )
             planned = shown[0].get("plan") if shown else None
+            clash = shown[0].get("clash") if shown else None
+            if clash and text in extras.BOTH | extras.FRESH:
+                problem = await extras.settle(call, clash, text in extras.BOTH, reply)
+                return problem or await review(f"Added from {clash['restaurant']}. ")
             if planned and refuses(text):
                 return reply("No problem. Your bag is unchanged.")
             # Yes to a plan fills the bag. Ordering it still needs its own yes.
@@ -338,6 +356,8 @@ async def chat(app, token, turn, emit=lambda *_: None, lease=None, checkpoint=No
                     return reply("Which dish should I add?", "clarify")
                 await call("view_cart")
                 added = await call("add_to_cart", dish_id=turn.focus)
+                if added.get("code") == "DIFFERENT_RESTAURANT":
+                    return await extras.clash(call, turn.focus, 1, reply)
                 if "code" in added:
                     return reply(
                         "I couldn't add that dish. Check your bag and preferences.",
@@ -559,6 +579,8 @@ async def chat(app, token, turn, emit=lambda *_: None, lease=None, checkpoint=No
             result = await call(
                 "add_to_cart", dish_id=found["dishes"][0]["id"], quantity=qty
             )
+        if turn.web and result.get("code") == "DIFFERENT_RESTAURANT":
+            return await extras.clash(call, found["dishes"][0]["id"], qty, reply)
         if "code" in result:
             return reply(result["code"].replace("_", " ").capitalize(), "blocked")
         prefix = (

@@ -16,10 +16,12 @@ def load(name):
 
 restaurants = load("restaurants")
 dishes = load("dishes")
+centres = {}
 cities = sorted({r["city"] for r in restaurants.values()})
 for city in cities:
     group = [r for r in restaurants.values() if r["city"] == city]
     lat, lng = [sum(r[k] for r in group) / len(group) for k in ("lat", "lng")]
+    centres[city] = lat, lng
     for r in group:
         r["listing_flagged"] = len(r["description"].split(". ")) > 1
         r["description"] = f"{r['cuisine']} in {city}."

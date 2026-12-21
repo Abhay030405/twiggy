@@ -161,9 +161,13 @@ def get_profile() -> out.Profile:
 
 @tool
 def add_to_cart(
-    dish_id: str, quantity: Annotated[int, Field(ge=1, le=20)] = 1
+    dish_id: str,
+    quantity: Annotated[int, Field(ge=1, le=20)] = 1,
+    separate_kitchen: bool = False,
 ) -> out.EditResult:
-    """Increment a dish quantity. Check the cart before retrying."""
+    """Increment a dish quantity. Check the cart before retrying. After
+    DIFFERENT_RESTAURANT ask the user. Set separate_kitchen only if they want dishes from
+    both restaurants, which arrive as separate deliveries and orders."""
     return execute("add_to_cart", locals())
 
 

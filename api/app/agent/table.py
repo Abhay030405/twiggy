@@ -28,7 +28,7 @@ WORDS = (
 HUNDREDS = {"ek": 1, "do": 2, "teen": 3, "char": 4, "chaar": 4, "paanch": 5}
 LISTED = "peanut, tree nut, dairy, gluten, egg, soy, shellfish and fish"
 PROBLEMS = {
-    "DIFFERENT_RESTAURANT": "One bag holds one kitchen, so I’ve left it as it was.",
+    "DIFFERENT_RESTAURANT": "That’s from another kitchen, so I’ve left your bag as it was.",
     "OVER_LIMIT": "That would go past the limit set for this bag.",
     "INVALID_QUANTITY": "A bag holds 1 to 20 of each dish.",
     "BLOCKED": "That one clashes with your saved preferences, so I’ve left it out.",
@@ -299,17 +299,18 @@ async def edit(call, text, focus, number, count):
     if not first:
         return None
     venue = dishes[first]["restaurant_id"]
+    venues = {d["restaurant_id"] for d in lines.values()} or {venue}
     changing = re.search(
         r"\bmake it\b|\bkar ?do\b|\bek aur\b(?! [a-z])|\bone more\b", text
     )
-    if changing and venue != dishes[current]["restaurant_id"]:
+    if changing and dishes[current]["restaurant_id"] not in venues:
         d = dishes[current]
         return (
             f"{short(d)} comes from {d['restaurant']}, and your bag is from "
-            f"{restaurants[venue]['name']}. One bag holds one kitchen. "
-            "Press Add to bag if you’d like to start a new one."
+            f"{restaurants[venue]['name']}. "
+            "Press Add to bag to order from both, or to start a new bag."
         )
-    menu = [d for d in dishes.values() if d["restaurant_id"] == venue]
+    menu = [d for d in dishes.values() if d["restaurant_id"] in venues]
     done, problem = [], None
     # re.split returns captured groups, so the count must not capture here.
     counted = r"\baur\b(?= " + count.replace("(", "(?:", 1) + r"\b)"

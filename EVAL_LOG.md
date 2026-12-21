@@ -1,5 +1,9 @@
 # Twiggy Genie evaluation log
 
+## 21 December 2026 · Several kitchens and map tracking
+
+Rules only, on Docker PostgreSQL with migration 004. Official 120/120, adversarial 81/81 and Hinglish 45/45, with no unsafe lines. 193 backend tests and six browser suites passed. Migration 004 was also downgraded and reapplied on the test database. The paid model runs were not repeated. The adversarial suite still expects a second kitchen to be refused without consent.
+
 ## 21 December 2026 · Meal plans, price comparison and spending
 
 Rules only, on Docker PostgreSQL. The paid model runs below were not repeated. 185 backend tests and five browser suites passed, with the browser suites running at the same time.

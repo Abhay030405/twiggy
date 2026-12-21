@@ -1,4 +1,4 @@
-import type { Dish } from "./api";
+import type { Dish, Line } from "./api";
 
 /** Dishes with a photo of that same dish. Everything else shows its name instead. */
 const photos: Record<string, string> = {
@@ -82,3 +82,18 @@ export const clock = (seconds: number) =>
   new Date(seconds * 1000)
     .toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })
     .toLowerCase();
+
+/** Split a bag into one list per kitchen, in the order they were added. */
+export function byKitchen(lines: Line[]) {
+  const ids = [...new Set(lines.map((d) => d.restaurant_id))];
+  return ids.map((id) => {
+    const own = lines.filter((d) => d.restaurant_id === id);
+    return {
+      id,
+      name: own[0].restaurant,
+      lines: own,
+      eta: Math.max(...own.map((d) => d.eta)),
+      total: own.reduce((n, d) => n + d.price * d.quantity, 0),
+    };
+  });
+}

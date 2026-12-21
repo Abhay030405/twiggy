@@ -1,4 +1,5 @@
 "use client";
+import { byKitchen } from "../lib/dish";
 import { Dialog } from "../ui/parts";
 import { Bag } from "../cart/Bag";
 import { DishSheet } from "./DishSheet";
@@ -20,17 +21,32 @@ function Clash() {
   const { clash, setClash, state, refill, openBag } = useTwiggy();
   if (!clash) return null;
   const close = () => setClash(null);
+  const names = byKitchen(state.cart.lines).map((k) => k.name);
+  const full = names.length >= 3;
   return (
-    <Dialog label="Start a new bag?" className="dlg" close={close}>
-      <h2 className="d2">Start a new bag?</h2>
+    <Dialog label="Another kitchen" className="dlg" close={close}>
+      <h2 className="d2">Order from {full ? "a new kitchen" : "both"}?</h2>
       <p>
         Your bag has dishes from{" "}
-        <b className="b">{state.cart.lines[0]?.restaurant}</b>. {clash.name}{" "}
-        comes from <b className="b">{clash.restaurant}</b>, and one order can
-        only come from one kitchen.
+        <b className="b">{names.join(" and ")}</b>. {clash.name} comes from{" "}
+        <b className="b">{clash.restaurant}</b>.{" "}
+        {full
+          ? "A bag can hold up to 3 kitchens."
+          : "You can have both. Each kitchen delivers separately, and you confirm once."}
       </p>
+      {!full && (
+        <button
+          className="btn big full"
+          onClick={async () => {
+            close();
+            if (await refill(clash.lines, false, true)) openBag(true);
+          }}
+        >
+          Order from both
+        </button>
+      )}
       <button
-        className="btn big full"
+        className={full ? "btn big full" : "btn line full"}
         onClick={async () => {
           close();
           if (await refill(clash.lines, true)) openBag(true);
@@ -38,7 +54,7 @@ function Clash() {
       >
         Empty bag and add this
       </button>
-      <button className="btn line full" onClick={close}>
+      <button className="link" onClick={close}>
         Keep my bag
       </button>
     </Dialog>

@@ -160,7 +160,7 @@ def test_edits_need_an_instruction_and_the_same_kitchen(genie):
     assert bag(call) == {"D2114": 3}
     other = next(k for k, d in dishes.items() if d["restaurant"] == "Royal Darbar 61")
     r = ask(chat, "make it two", focus=other)
-    assert "One bag holds one kitchen" in r["message"]
+    assert "order from both" in r["message"]
     assert "1 to 20" in ask(chat, "make it 40", focus="D2114")["message"]
     # Amounts and times are not portions.
     ask(chat, "dosa under 300 in 20 min")

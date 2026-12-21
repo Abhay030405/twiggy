@@ -10,6 +10,11 @@ ACCEPT = {
     "yes", "haan", "haan ji", "add it", "add this", "add that", "add this meal",
     "add it to my bag",
 }  # fmt: skip
+BOTH = {
+    "order from both", "from both", "both", "add it too", "add it as well", "dono",
+    "dono se", "dono se mangao",
+}  # fmt: skip
+FRESH = {"start a new bag", "new bag", "start again"}
 REPLACE = {"replace my bag", "replace my bag with this", "clear my bag and add this"}
 SPENT = re.compile(
     r"\bhow much (?:have|did|do) i spen[dt]\b|\bmy (?:food )?spending\b"
@@ -237,6 +242,35 @@ async def accept(call, planned, replace, reply):
             "Something in that meal is no longer available to you. "
             "Your bag is unchanged. Ask me to plan it again.",
             "blocked",
+        )
+    return None
+
+
+async def clash(call, dish_id, quantity, reply):
+    """A dish from another kitchen. Ask, because it means a second delivery."""
+    names = [k["restaurant"] for k in (await call("view_cart"))["kitchens"]]
+    d = dishes[dish_id.upper()]
+    return reply(
+        f"{short(d)} comes from {d['restaurant']}, and your bag is from "
+        f"{' and '.join(names)}. Say “order from both” to get separate deliveries "
+        "with one confirmation, or “start a new bag”.",
+        "clarify",
+        clash=dict(dish_id=d["id"], quantity=quantity, restaurant=d["restaurant"]),
+    )
+
+
+async def settle(call, clash, both, reply):
+    """Act on the answer to a clash. Returns a reply only on a problem."""
+    item = dict(dish_id=clash["dish_id"], quantity=clash["quantity"])
+    if both:
+        result = await call("add_to_cart", **item, separate_kitchen=True)
+    else:
+        result = await call("fill_cart", items=[item], replace_bag=True)
+    if result.get("code") == "TOO_MANY_KITCHENS":
+        return reply("A bag can hold up to 3 kitchens. Yours is unchanged.", "blocked")
+    if "code" in result:
+        return reply(
+            "I couldn’t add that within your limits. Your bag is unchanged.", "blocked"
         )
     return None
 

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { api, type Quote, type Reply } from "../lib/api";
-import { allergens, inr } from "../lib/dish";
+import { allergens, byKitchen, inr } from "../lib/dish";
 import { turn } from "../lib/turn";
 import { useNow, useTwiggy } from "../order/store";
 import { Note, Picture, Stepper } from "../ui/parts";
@@ -59,6 +59,7 @@ export function Checkout() {
     setBusy(false);
   }
   const second = fresh && !!quote.first_yes;
+  const kitchens = byKitchen(lines);
   const missing = lines.some((d) => !d.allergens.length);
   return (
     <main className="page enter col g32" style={{ width: "100%" }}>
@@ -77,11 +78,18 @@ export function Checkout() {
       </div>
       <div className="two">
         <section className="col g24">
-          <div>
+          {kitchens.map((k) => (
+          <div key={k.id}>
             <p className="t1" style={{ paddingBottom: 14 }}>
-              {lines[0].restaurant}
+              {k.name}
+              {kitchens.length > 1 && (
+                <span className="soft num">
+                  {" "}
+                  {inr(k.total)}, about {k.eta} min
+                </span>
+              )}
             </p>
-            {lines.map((d) => (
+            {k.lines.map((d) => (
               <div className="oline" key={d.id}>
                 <Picture dish={d} />
                 <div className="col g8">
@@ -92,6 +100,13 @@ export function Checkout() {
               </div>
             ))}
           </div>
+          ))}
+          {kitchens.length > 1 && (
+            <Note>
+              You confirm once. Each kitchen gets its own order and delivers
+              separately.
+            </Note>
+          )}
           <div className="col g8">
             <h2 className="d3">Allergens in this order</h2>
             {lines.map((d) => (
@@ -180,7 +195,8 @@ export function Checkout() {
             className="sm soft"
             style={{ borderTop: "1px solid var(--line)", paddingTop: 14 }}
           >
-            This is a simulation. No money is taken and no food is sent.
+            Your order counts as paid when you place it. This is a simulation, so
+            no money is taken and no food is sent.
           </p>
         </aside>
       </div>
