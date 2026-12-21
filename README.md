@@ -11,19 +11,19 @@ python scripts/import_data.py "$HOME\Downloads\1797832421911-twiggy_genie_v1.zip
 docker compose up --build -d --wait
 ```
 
-Open [Twiggy on port 8080](http://localhost:8080/). Caddy serves the static Next.js export and proxies FastAPI over the same origin. The migration container runs before the API starts. PostgreSQL persists in a named volume. Use `docker compose down` to stop.
+Open [Twiggy on port 8080](http://localhost:8080/). The landing page is at `/`, the app at `/order/` and the check report at `/evals/`. Caddy serves the static Next.js export and proxies FastAPI over the same origin. The migration container runs before the API starts. PostgreSQL persists in a named volume. Use `docker compose down` to stop.
 
 Use PostgreSQL 16 through Docker Compose only. The API requires Alembic migrations and checks connectivity on startup. Previous file-based sessions are not imported. Start a fresh session after switching.
 
 ## Try an order
 
-1. Start with Bengaluru. Ask “spicy veg under 300, 30 minutes, no peanuts”. Inspect the dish, total, ETA and tool trace. The catalog reports only known allergen tags. Check ingredients independently before eating.
-2. Change a line. The old quote disappears. Review the revised cart and confirm it explicitly. Above ₹2,000 the chat asks for a second confirmation. Quotes expire after five minutes.
-3. Track the order in the bag. Cancel before preparation starts. The server derives delivery stages from saved timestamps, including after restarts.
-4. Use **Account & MCP** for registration, sign-in or a seven-day token linked to the same cart. The city menu edits diet, exclusions, budget and city in place. Changing city empties the bag. Registration starts a new saved account with the selected preferences. Guest history does not transfer.
+1. Start with Bengaluru. **Browse** dishes and kitchens, or switch to **Genie** and ask “spicy veg under 300, 30 minutes, no peanuts”. Genie shows one dish with an answer to each part of the request, plus close alternatives. Suggestions never change the bag. Add the dish, then try “make it two”. The catalog reports only known allergen tags, so a missing list is shown as unknown. Check ingredients independently before eating.
+2. Open the bag and choose **Review order**. Changing a line replaces the old quote. Confirm explicitly on that screen. Above ₹2,000 it asks for a second confirmation. Quotes expire after five minutes. Genie cannot place an order from the web conversation.
+3. Follow the order on its own page. Cancel before preparation starts. The server derives delivery stages from saved timestamps, including after restarts.
+4. Use **Account** for registration, sign-in or a seven-day token linked to the same cart. The city button edits diet, exclusions, budget and city in place. **Orders** lists your usual and past orders. Changing city empties the bag. Registration starts a new saved account with the selected preferences. Guest history does not transfer.
 5. Start a **group order**, share the invite link and let up to 20 people in the same city add dishes from one restaurant for two hours. Each person's own diet and allergens apply to their lines. The host locks the group, reviews a quote and places one order. Totals above ₹2,000 need a second confirmation.
 
-Voice uses browser dictation if supported. Review the transcript before sending. The browser may use an external speech service. “Suggest” ranks dishes by meal time. “My usual” looks up prior orders. For optional city weather set `WEATHER_ENABLED=1` on the API. Weather uses [Open-Meteo](https://open-meteo.com/).
+Voice uses browser dictation if supported. The transcript lands in the message box for you to edit and send. The browser may use an external speech service. “Suggest” ranks dishes by meal time. “My usual” looks up prior orders. For optional city weather set `WEATHER_ENABLED=1` on the API. Weather uses [Open-Meteo](https://open-meteo.com/).
 
 ## MCP and HTTP
 
@@ -69,17 +69,20 @@ docker compose --profile ops run --rm drill
 
 | Local check | Result on 21 December 2026 |
 |---|---|
-| Backend tests | 84 passed, including property, concurrency, migration, event replay and group order tests |
+| Backend tests | 110 passed, including suggestion, property, concurrency, migration, event replay and group order tests |
 | Official requests | 120/120 attempts, 40/40 passed all three repeats |
 | Adversarial cases | 81/81 attempts, 27/27 passed all three repeats |
 | Hinglish cases | 45/45 attempts, 15/15 passed all three repeats |
 | Official task latency | Median 65.5 ms, p95 138 ms with the other checks running alongside, 2.225 first-turn tool calls on average |
 | Offline policy replay | 8,116 conflicts in 20,000 same-city pairs, zero admitted |
-| Browser and MCP | Chromium single and group orders, cross-client edit, cancellation, mobile layout and SDK lifecycle passed |
+| Browser | Chromium single and group orders, suggestions, voice input, cross-client edit, second confirmation, cancellation and phone layout passed |
+| MCP | SDK lifecycle passed |
 | Recovery | Dump restored with identical row counts. Runtime role could not change the schema |
 | Read latency | p95 196 ms for search and cart with 20 concurrent users over 25 seconds, no errors |
 
-These runs use deterministic parsing and no paid calls. They do not predict hidden-test success, live model quality or public network latency. Public HTTPS deployment, live providers and off-host backups still need a host and credentials. OAuth and the embedded MCP card are deferred. See the [evaluation log](EVAL_LOG.md) for failures and fixes.
+The three suites exercise the headless conversation, which fills the cart and quotes it. The web app’s suggestion mode has its own backend and browser tests. These runs use deterministic parsing and no paid calls. They do not predict hidden-test success, live model quality or public network latency. Public HTTPS deployment, live providers and off-host backups still need a host and credentials. OAuth and the embedded MCP card are deferred. See the [evaluation log](EVAL_LOG.md) for failures and fixes.
+
+Food photos are in `web/public/photos/` with their [credits](web/public/photos/CREDITS.txt). Dishes without a photo of that same dish show their name instead.
 
 ## Reference
 

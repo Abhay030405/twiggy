@@ -86,8 +86,9 @@ Twiggy/
 │   ├── seed/
 │   └── tests/{unit,property,integration,api,mcp}/
 ├── web/
-│   ├── src/app/            Next.js App Router layouts, pages and evals route
-│   ├── src/{chat,cart,trace,evals,voice,group}/
+│   ├── src/app/            Landing page, /order/ app, /evals/ report and design CSS
+│   ├── src/{order,chat,cart,voice,group,you,ui,lib}/
+│   ├── public/photos/      dish photos and credits
 │   └── tests/e2e/
 ├── evals/{intents,results}/
 ├── deploy/{Caddyfile,compose.production.yaml,postgres/}

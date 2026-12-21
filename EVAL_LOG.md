@@ -31,6 +31,17 @@ Baseline before these changes on the same database: 35 tests and 120/120 officia
 | Starting a group | Join code shown as an error | Response reused the `code` error key | `test_groups.py`, `group.cjs` toast check |
 | Checks after adding a migration | Old schema used | Test service ran migrations baked into its image | Live migrations are now mounted |
 
+### Web redesign, same day
+
+The web app was rebuilt with a suggestion mode in `/api/chat`. The headless conversation is unchanged. Rerun of the same command: 110 tests passed, official 120/120 (p50 63.5 ms, p95 130 ms), adversarial 81/81, Hinglish 45/45, zero unsafe lines admitted in the offline replay. Both browser suites passed through Caddy. Screens were also checked at 1440, 834 and 390 px with no overflow, clipped text or page errors.
+
+| Case | Observed | Cause | Regression test |
+|---|---|---|---|
+| “Something from Sweet Corner 85” | Desserts from other kitchens | “Sweet” read as a craving | `test_wording` |
+| “biryani” in Chennai | Could miss the dish itself | Restaurant names filled the first 50 results | `test_crowded_restaurant_names_do_not_hide_a_dish` |
+| “No fish” | Would have been reported as clear | The catalog never tags fish | `test_missing_allergens_are_unknown` |
+| Results heading | Not announced as a heading | `role="status"` on the title | `order.cjs` |
+
 ## 21 December 2026 · Dataset v1 on SQLite
 
 Application revision `e1eb021`. Windows, Python 3.12, ASGI HTTP, SQLite and deterministic parsing. Run `python -m evals.run --suite official --repeats 3` with no provider credentials. All 40 requests passed each of three attempts. Each run produced 17 confirmed orders, 16 refusals or no matches and 7 clarifications. Median elapsed task time was 32 ms, p95 was 109 ms, and mean first-turn MCP calls were 2.225. Model token count and provider spend were zero.

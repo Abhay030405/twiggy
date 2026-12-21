@@ -7,7 +7,7 @@ const url = process.env.BASE_URL || "http://127.0.0.1:8080";
   const browser = await chromium.launch();
   try {
     const errors = [];
-    async function person(path = "/") {
+    async function person(path) {
       const context = await browser.newContext({
         viewport: { width: 1280, height: 900 },
       });
@@ -15,55 +15,69 @@ const url = process.env.BASE_URL || "http://127.0.0.1:8080";
       p.setDefaultTimeout(8000);
       p.on("pageerror", (e) => errors.push(e.message));
       await p.goto(url + path);
-      await p.waitForSelector(".dish");
       return p;
     }
-    const host = await person();
+    const press = (p, name) => p.getByRole("button", { name }).click();
+    const host = await person("/order/#/group");
     await host.getByLabel("Your name").fill("Asha");
-    await host.getByText("Start a group").click();
-    const code = (await host.locator(".group code").innerText()).trim();
-    assert.equal(await host.locator(".toast").count(), 0);
+    await press(host, "Start a group order");
+    const code = (await host.locator("p.code").innerText()).trim();
 
+    // Links sent before the app moved to /order/ still work.
     const guest = await person("/#join=" + code);
     await guest.getByLabel("Your name").fill("Ravi");
-    await guest.getByText("Join group").click();
+    assert.equal(await guest.getByLabel("Invite code").inputValue(), code);
+    assert(!guest.url().includes(code));
+    await press(guest, "Join group");
     await guest.getByText("Ravi (you)").waitFor();
     // The host sees the new member without reloading.
     await host.getByText("Ravi", { exact: true }).waitFor();
 
+    // Picks go to the group and leave each person's own bag alone.
+    await press(host, "Add or change my dishes");
+    await host.getByText("Picking for Asha’s group order").waitFor();
+    await host.getByLabel("Search dishes and restaurants").fill("D2114");
+    await host.getByRole("heading", { name: "1 dish" }).waitFor();
+    await host.locator(".grid .add").click();
+    await host.locator(".grid .qty").waitFor();
+    await press(host, "Done picking");
+    await guest.getByText("Sweet Corner 85").first().waitFor();
+    await press(guest, "Add or change my dishes");
+    const dish = guest.locator(".menu li").filter({ hasText: "Idli Sambar" });
+    await dish.first().locator(".add").click();
+    await dish.first().locator(".qty").waitFor();
+    await press(guest, "Done picking");
+    await host.getByText("2 of 2 people have picked.").waitFor();
     for (const p of [host, guest]) {
-      await p.getByPlaceholder("Search dishes or restaurants…").fill("D0001");
-      await p.waitForFunction(
-        () => document.querySelectorAll(".dish").length === 1,
-      );
-      await p.getByRole("button", { name: "+ Group" }).click();
-      await p.locator(".group small").first().waitFor();
+      const state = await (await p.request.get(url + "/api/state")).json();
+      assert.equal(state.cart.lines.length, 0);
     }
-    await host.getByText("₹686").waitFor();
-    await host.getByText("Lock and review").click();
-    await guest.getByText("The host is checking out.").waitFor();
-    await host.getByText("Get group quote").click();
-    await host.getByText("Place group order · ₹686").click();
-    await host.getByText("PLACED · ord_", { exact: false }).waitFor();
-    await guest.getByText("PLACED · ord_", { exact: false }).waitFor();
+
+    await press(host, "Lock and review");
+    await guest.getByText("Asha is checking the total now.").waitFor();
+    assert.equal(
+      await guest.getByRole("button", { name: /Place order/ }).count(),
+      0,
+    );
+    await press(host, /^Place order for everyone · ₹/);
+    for (const p of [host, guest])
+      await p.getByRole("heading", { name: "Ordered for everyone" }).waitFor();
 
     // Preferences save in place and keep the session.
-    await guest.locator("nav button").click();
-    await guest.getByRole("button", { name: "peanut" }).click();
-    await guest.getByText("Save preferences").click();
-    await guest.waitForFunction(() => !document.querySelector("dialog[open]"));
+    await guest.goto(url + "/order/#/prefs");
+    await press(guest, "Peanut");
+    await press(guest, "Save preferences");
+    await guest.getByText(/\d+ hidden by your preferences/).waitFor();
     await guest.reload();
-    await guest.waitForSelector(".dish");
+    await guest.getByText(/\d+ hidden by your preferences/).waitFor();
     const state = await (await guest.request.get(url + "/api/state")).json();
     assert.deepEqual(state.profile.allergens, ["peanut"]);
     assert.equal(state.group.status, "ordered");
-    if (process.env.SCREENSHOT)
-      await host.screenshot({ path: process.env.SCREENSHOT, fullPage: false });
     for (const p of [host, guest])
-      assert.equal(await p.locator(".toast").count(), 0);
+      assert.equal(await p.locator(".toast.bad").count(), 0);
     assert.deepEqual(errors, []);
     console.log(
-      "Group smoke passed: invite, live members, lock, quote, one order, preferences.",
+      "Group smoke passed: invite, live members, picks, lock, one order, preferences.",
     );
   } finally {
     await browser.close();

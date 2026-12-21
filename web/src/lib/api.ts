@@ -1,0 +1,170 @@
+export type Dish = {
+  id: string;
+  name: string;
+  restaurant: string;
+  restaurant_id: string;
+  cuisine: string;
+  veg_type: "veg" | "egg" | "nonveg";
+  jain_friendly: boolean;
+  spice_level: number;
+  allergens: string[];
+  price: number;
+  prep_minutes: number;
+  eta: number;
+  distance_km: number;
+  rating: number;
+};
+export type Line = Dish & { quantity: number };
+export type Profile = {
+  city: string;
+  diet: string;
+  allergens: string[];
+  budget: number;
+};
+export type Cart = {
+  lines: Line[];
+  total: number;
+  eta: number;
+  over_budget: boolean;
+};
+export type Quote = {
+  confirmation_id: string;
+  total: number;
+  expires_at: number;
+  requires_high_value_ack: boolean;
+  first_yes?: string;
+};
+export type Stage =
+  | "PLACED"
+  | "ACCEPTED"
+  | "PREPARING"
+  | "OUT_FOR_DELIVERY"
+  | "DELIVERED";
+export type Order = {
+  order_id: string;
+  status: Stage | "CANCELLED";
+  total: number;
+  eta: number;
+  lines: Line[];
+  deliver_to: string;
+  timeline: Record<Stage, number>;
+};
+export type Member = {
+  name: string;
+  you: boolean;
+  host: boolean;
+  lines: Line[];
+  subtotal: number;
+  blocked: string[];
+};
+export type GroupOrder = {
+  id: string;
+  join_code: string;
+  restaurant: string | null;
+  status: "open" | "locked" | "ordered";
+  members: Member[];
+  total: number;
+  eta: number;
+  is_host: boolean;
+  expires_at: number;
+  quote: Quote | null;
+  order: null | { order_id: string; status: string; total: number };
+};
+export type ServerState = {
+  profile: Profile;
+  cart: Cart;
+  quote: Quote | null;
+  order: Order | null;
+  group: GroupOrder | null;
+  email: string | null;
+};
+export type Kitchen = {
+  id: string;
+  name: string;
+  cuisine: string;
+  rating: number;
+  distance_km: number;
+  is_open: boolean;
+  open_hours: string;
+};
+export type Match = {
+  kind: string;
+  label: string;
+  state: "ok" | "miss" | "blocked" | "unknown";
+  note: string;
+};
+export type Option = { dish: Dish; match: Match[]; why: string };
+export type Table = {
+  pick: Option | null;
+  others: Option[];
+  asks: string[];
+  title?: string;
+  why?: string;
+  left_out?: string | null;
+};
+export type Reply = { message: string; action: string; table?: Table };
+
+const messages: Record<string, string> = {
+  DIFFERENT_RESTAURANT: "One order can only come from one kitchen.",
+  CART_CHANGED: "Your bag changed while you were deciding. Check it again.",
+  PREVIEW_EXPIRED: "That price was held for 5 minutes and has run out.",
+  TOO_LATE: "The kitchen has started, so this order can’t be cancelled now.",
+  OVER_LIMIT: "That goes past the spending limit you gave for this bag.",
+  INVALID_QUANTITY: "You can order up to 20 of each dish.",
+  BLOCKED: "Something here clashes with your saved preferences.",
+  EMPTY_CART: "Your bag is empty.",
+  NOT_FOUND: "We couldn’t find that. It may have changed or expired.",
+  GROUP_LOCKED: "The host has locked this order.",
+  GROUP_FULL: "This group already has 20 people.",
+  ALREADY_IN_GROUP: "You’re already in a group order.",
+  DIFFERENT_CITY: "This group is ordering in another city.",
+  HOST_ONLY: "Only the host can do that.",
+  NO_GROUP: "This group order has ended.",
+};
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code = "",
+  ) {
+    super(message);
+  }
+}
+
+export async function api<T = unknown>(
+  path: string,
+  body?: object,
+  method = "POST",
+): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(
+      "/api/" + path,
+      body
+        ? {
+            method,
+            headers: { "Content-Type": "application/json", "X-Twiggy": "web" },
+            body: JSON.stringify(body),
+          }
+        : { cache: "no-store" },
+    );
+  } catch {
+    throw new ApiError("We can’t reach Twiggy. Check your connection.", 0);
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok)
+    throw new ApiError(
+      typeof data.detail === "string"
+        ? data.detail
+        : "That didn’t go through. Please try again.",
+      response.status,
+    );
+  if (data.code)
+    throw new ApiError(
+      messages[data.code] || "That didn’t go through. Please try again.",
+      200,
+      data.code,
+    );
+  return data;
+}

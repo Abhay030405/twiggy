@@ -53,7 +53,9 @@ Use **Next.js App Router and TypeScript** under `web/src/app/`. For the first re
 
 Export the page shells at build time. Use Client Components to fetch session-specific data from same-origin `/api` routes and subscribe to `/api/events` after mount. Close the stream on unmount. FastAPI owns cookies, CSRF checks, authentication and all writes. Keep user data and credentials out of generated HTML and browser bundles. Avoid request-time Next.js handlers and Server Actions in this deployment.
 
-Use `/` for ordering and `/evals/` for the sanitized report. If groups ship, use an exported group page that exchanges a link code with FastAPI at runtime. Do not prebuild private invitation URLs.
+Use `/` for the landing page, `/order/` for the app and `/evals/` for the sanitized report. Screens inside the app use the URL fragment (`#/genie`, `#/kitchen/R085`, `#/checkout`), so Back, refresh and direct links work on static hosting. Group invites carry their code as `/order/#join=…`. Browsers never send fragments to a server, and the app removes the code from the address bar.
+
+Browse and Genie share one server cart. The web sends `suggest: true` to `/api/chat`. In that mode `agent/table.py` answers through read-only searches and returns a structured match for each part of the request: met, missed, blocked or unknown. An absent allergen list is always unknown. Cart edits need an explicit instruction, and this mode cannot place an order. Headless clients omit the flag and keep the quote-and-confirm conversation. The checkout screen sends the buyer's consent with the exact quote it displays, and the server requires a second distinct turn above ₹2,000.
 
 ## Identity and authorization
 
