@@ -1,4 +1,4 @@
-# Development database only. The release topology lives in deploy/.
+# Local stack. Supply the v1 dataset under data/ before starting the API.
 name: twiggy-dev
 services:
   db:
@@ -18,6 +18,33 @@ services:
       timeout: 3s
       retries: 12
       start_period: 10s
+
+  migrate:
+    build: {context: ., dockerfile: api/Dockerfile}
+    command: ["alembic","upgrade","head"]
+    environment: &local
+      DATABASE_URL: postgresql+psycopg://twiggy:${TWIGGY_DB_PASSWORD:-twiggy-local-only}@db:5432/twiggy
+    depends_on:
+      db: {condition: service_healthy}
+  api:
+    build: {context: ., dockerfile: api/Dockerfile}
+    environment: *local
+    volumes:
+      - ./data/restaurants.json:/srv/data/restaurants.json:ro
+      - ./data/dishes.json:/srv/data/dishes.json:ro
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz',timeout=2)"]
+      interval: 5s
+      retries: 10
+  edge:
+    build: {context: ., dockerfile: web/Dockerfile}
+    environment:
+      PUBLIC_HOST: ":80"
+    ports: ["127.0.0.1:8080:80"]
+    depends_on:
+      api: {condition: service_healthy}
 
 volumes:
   pgdata: {}

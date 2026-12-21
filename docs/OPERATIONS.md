@@ -1,6 +1,6 @@
 # Docker and operations
 
-The [local database](../compose.yaml) is the first runnable dependency. The [production template](../deploy/compose.production.yaml) specifies the release contract for the [target architecture](../ARCHITECTURE.md). It needs real application images, database roles, secrets and DNS before deployment. Example image names are placeholders.
+The [local stack](../compose.yaml) runs PostgreSQL, migrations, FastAPI and Caddy. Import the private v1 inputs using the [quick start](../README.md) first. The [production template](../deploy/compose.production.yaml) needs real application images, database roles, secrets and DNS before deployment. Example image names are placeholders. This runbook includes future release requirements and has not been rehearsed on a live host.
 
 ## Verify the scaffold
 
@@ -24,7 +24,7 @@ With a Docker engine, run the [local quick start](../README.md#local-database) a
 
 Configure Next.js with `output: 'export'` and `trailingSlash: true` in `web/next.config.ts`. Each page gets a directory with an index file. Check direct loads and refreshes of `/` and `/evals/`, a real `/_next/static/` asset and a 404 for a missing asset. Verify `/api`, `/mcp` and SSE still reach FastAPI through Caddy.
 
-Both Dockerfiles are planned alongside the first application code. Keep the root [.dockerignore](../.dockerignore) effective by using the repository as the build context and copying only required paths. Build for the actual host CPU architecture. Publish immutable image digests after tests. Keep provider keys out of the frontend bundle and build arguments.
+Both Dockerfiles use the repository root as build context. Keep the root [.dockerignore](../.dockerignore) effective and copy only required paths. Build for the actual host CPU architecture. Publish immutable image digests after tests. Keep provider keys out of the frontend bundle and build arguments.
 
 Use [Compose dependency conditions](https://docs.docker.com/compose/how-tos/startup-order/) for the initial sequence of healthy DB → successful migration → ready API → Caddy. Readiness must allow initial catalog provisioning. Check catalog completeness independently before serving traffic. [Caddy reverse proxy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) forwards API, MCP and health paths without rewriting them. Verify SSE delivery from a second network before launch.
 
@@ -34,7 +34,7 @@ Use [Compose dependency conditions](https://docs.docker.com/compose/how-tos/star
 2. Copy `deploy/.env.example` to ignored `deploy/.env` on the host. Replace all image references with reviewed digests and set the actual DNS hostname. Validate the resolved image list before pulling. Never use the example registry as a deployment target.
 3. Provision four private files under `deploy/secrets/`. Use a random database administrator password in `db_admin`, distinct database URLs in `migration_url` and `runtime_url`, and the model credential in `provider_key`. URLs use host `db`, database `twiggy` and the application's selected async driver. Grant read access only to the intended container identity. Implement file-based settings in Alembic and the API and test access as UID 10001.
 4. Start `db` alone. As administrator create separate login roles for migrations and runtime. Let the migrator own the application schema. Grant runtime only schema usage, required table DML and sequence access through scoped grants and default privileges. Deny role creation and DDL. Verify a runtime schema change fails. Keep the administrator secret out of application containers.
-5. Back up existing state. Run the migration and review its exit status. Use the planned seed CLI as a one-off job with appropriate catalog write permissions and a read-only input mount. Check revision, row counts, injection audit and repeatability. Do not reseed on every container restart.
+5. Back up existing state. Run the migration and review its exit status. Use `python scripts/import_data.py <archive>` at the repository root before starting the API. Both JSON catalog files are mounted read-only. The database URLs must use `postgresql+psycopg://` with URL-encoded credentials. The application currently uses the synchronous driver. Keep the provider file empty and model settings unset for deterministic mode.
 6. Start API then edge, check certificate issuance and verify `/healthz`, `/readyz`, unauthenticated MCP rejection, eval token issuance, tool discovery, search, checkout, retry and SSE reconnect. Use disposable simulated profiles. Record revision, digests and smoke results.
 
 Use the production selector consistently. The following **future deployment commands** assume the prerequisites above. Pause after starting the DB to provision the roles. Pause after migration to seed and validate the catalog. The last command starts only the two remaining services after the earlier checks.
@@ -50,7 +50,7 @@ docker compose --env-file deploy/.env -f deploy/compose.production.yaml up -d --
 
 ## Delivery pipeline
 
-The current workflow checks infrastructure only. Expand it as each component lands.
+The current workflow checks infrastructure, image builds, migrations and a PostgreSQL account transaction. The following additional stages require trusted inputs and deployment credentials.
 
 1. **Pull request** — lint and type-check Python and TypeScript, verify migration history, run unit, property, PostgreSQL, MCP and browser tests. Use fixtures for provider calls. Check for committed secrets and vulnerable dependencies.
 2. **Release candidate** — build once, generate a software inventory, scan images, record digests and stage those exact images. Exercise five intents, boundary totals, cross-client edits and a lost checkout response. Keep paid tests on trusted workflows with explicit cost and timeout limits.

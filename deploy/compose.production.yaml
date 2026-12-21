@@ -52,6 +52,9 @@ services:
 
   api:
     <<: *app
+    volumes:
+      - ../data/restaurants.json:/srv/data/restaurants.json:ro
+      - ../data/dishes.json:/srv/data/dishes.json:ro
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
     restart: unless-stopped
     stop_grace_period: 30s
@@ -60,6 +63,9 @@ services:
       PUBLIC_HOST: ${PUBLIC_HOST:?Set the DNS hostname}
       DATABASE_URL_FILE: /run/secrets/runtime_url
       PROVIDER_KEY_FILE: /run/secrets/provider_key
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      WEATHER_ENABLED: ${WEATHER_ENABLED:-0}
       SIM_SPEED: ${SIM_SPEED:-1}
       ENFORCE_HOURS: ${ENFORCE_HOURS:-false}
     secrets: [runtime_url, provider_key]

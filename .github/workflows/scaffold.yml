@@ -10,7 +10,7 @@ permissions:
 jobs:
   compose:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,6 +29,12 @@ jobs:
           docker compose up -d --wait --wait-timeout 90 db
           docker compose exec -T db psql -X -U twiggy -d twiggy -v ON_ERROR_STOP=1 \
             -c "SELECT similarity('biryani', 'biriyani');"
+      - name: Build application images and verify migrations without the private dataset
+        run: |
+          docker compose build api migrate edge
+          docker compose run --rm --no-deps migrate
+          docker compose run --rm --no-deps migrate alembic check
+          docker compose run --rm --no-deps migrate python -c 'from app.db import create, transact; token = create({}); assert transact(token, lambda s: s["version"]) == 0'
       - name: Stop the test stack
         if: always()
         run: docker compose down
