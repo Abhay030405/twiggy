@@ -63,20 +63,15 @@ services:
       PGPASSWORD: twiggy-test-only
     volumes:
       - ./api:/srv/api:ro
+      - ./api/app:/srv/app:ro
+      - ./api/migrations:/srv/migrations:ro
+      - ./scripts/checks.sh:/srv/checks.sh:ro
       - ./evals:/srv/evals:ro
       - ./evals/results:/srv/evals/results
       - ./data/restaurants.json:/srv/data/restaurants.json:ro
       - ./data/dishes.json:/srv/data/dishes.json:ro
       - ./data/intents.json:/srv/data/intents.json:ro
-    command:
-      - sh
-      - -ec
-      - |
-        alembic upgrade head
-        alembic check
-        python -m pytest -p no:cacheprovider api/tests -q
-        python -m evals.run --suite official --repeats 3
-        python -m evals.ablation
+    command: ["sh", "/srv/checks.sh"]
   edge:
     build: {context: ., dockerfile: web/Dockerfile}
     environment:

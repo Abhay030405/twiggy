@@ -29,6 +29,24 @@ def cart(s):
     )
 
 
+def offsets(basket):
+    """Simulated seconds from placement to each delivery stage."""
+    stages = dict(
+        PLACED=0,
+        ACCEPTED=20,
+        PREPARING=45,
+        OUT_FOR_DELIVERY=basket["eta_breakdown"]["prep"] * 60,
+        DELIVERED=basket["eta"] * 60,
+    )
+    return {k: v / SPEED for k, v in stages.items()}
+
+
+def release(profile):
+    """Drop limits that applied to one request. Allergens always persist."""
+    for key in ("cap", "max_eta", "min_spice", "request_diet"):
+        profile.pop(key, None)
+
+
 def status(order):
     current = "PLACED"
     for stage, at in order["timeline"].items():
@@ -120,8 +138,7 @@ def run(s, tool, a):
         items = s["cart"].copy()
         if tool == "clear_cart":
             items.clear()
-            for key in ("cap", "max_eta", "min_spice"):
-                p.pop(key, None)
+            release(p)
         else:
             k = a.dish_id.upper()
             if k not in dishes or (tool == "update_cart_item" and k not in items):
@@ -201,18 +218,12 @@ def run(s, tool, a):
         return {"code": "CONFIRM_AGAIN"}
     oid = "ord_" + secrets.token_hex(8)
     now = time.time()
-    offsets = dict(
-        PLACED=0,
-        ACCEPTED=20,
-        PREPARING=45,
-        OUT_FOR_DELIVERY=basket["eta_breakdown"]["prep"] * 60,
-        DELIVERED=basket["eta"] * 60,
-    )
     order = dict(
-        quote, order_id=oid, timeline={k: now + v / SPEED for k, v in offsets.items()}
+        quote,
+        order_id=oid,
+        timeline={k: now + v for k, v in offsets(basket).items()},
     )
     s["orders"][oid] = order
     s.update(cart={}, quote=None, version=s["version"] + 1)
-    for key in ("cap", "max_eta", "min_spice"):
-        p.pop(key, None)
+    release(p)
     return status(order)

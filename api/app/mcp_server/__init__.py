@@ -130,6 +130,16 @@ def cancel_order(order_id: str, reason: str = "") -> dict:
     return execute("cancel_order", locals())
 
 
+@tool
+def create_group_order(
+    name: Annotated[str, Field(min_length=1, max_length=40)] = "Host",
+) -> dict:
+    """Start a two-hour shared order and return its join code. The host checks out on the web."""
+    from ..groups import create
+
+    return create(actor.get(), name)
+
+
 hosts = [
     "127.0.0.1:*",
     "localhost:*",

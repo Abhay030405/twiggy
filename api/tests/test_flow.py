@@ -1,20 +1,9 @@
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-from fastapi.testclient import TestClient
 
 from api.app.catalog import dishes, restaurants
-from api.app.db import engine, transact
-from api.app.main import app
-
-
-@pytest.fixture(scope="module")
-def client():
-    assert engine.url.host == "test-db", (
-        "Use the isolated Docker Compose checks service"
-    )
-    with TestClient(app) as c:
-        yield c
+from api.app.db import transact
 
 
 @pytest.mark.parametrize(

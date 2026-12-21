@@ -1,3 +1,6 @@
+"""PostgreSQL state. Commands see one account as a dict; this module maps it to rows."""
+
+import copy
 import hashlib
 import os
 import secrets
@@ -8,16 +11,29 @@ from fastapi import HTTPException
 from sqlalchemy import (
     JSON,
     BigInteger,
+    Boolean,
+    CheckConstraint,
     Column,
+    Double,
     ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    Integer,
     MetaData,
     String,
     Table,
+    UniqueConstraint,
     create_engine,
+    delete,
+    func,
+    insert,
     select,
+    text,
     update,
 )
 from sqlalchemy.engine import URL, make_url
+
+CHANNEL = "twiggy_events"
 
 
 def database_url():
@@ -44,13 +60,27 @@ def database_url():
 
 
 url = database_url()
-engine = create_engine(url, pool_pre_ping=True)
+engine = create_engine(url, pool_pre_ping=True, pool_size=10, max_overflow=20)
 metadata = MetaData()
+
+
+def owned(**kwargs):
+    return Column(
+        "owner",
+        String(64),
+        ForeignKey("accounts.key", ondelete="CASCADE"),
+        nullable=False,
+        **kwargs,
+    )
+
+
 accounts = Table(
     "accounts",
     metadata,
     Column("key", String(64), primary_key=True),
-    Column("state", JSON, nullable=False),
+    Column("profile", JSON, nullable=False),
+    Column("version", Integer, nullable=False, server_default="0"),
+    Column("event_seq", BigInteger, nullable=False, server_default="0"),
 )
 members = Table(
     "members",
@@ -63,8 +93,133 @@ sessions = Table(
     "sessions",
     metadata,
     Column("key", String(64), primary_key=True),
-    Column("owner", ForeignKey(accounts.c.key), nullable=False),
+    owned(index=True),
     Column("expires", BigInteger, nullable=False),
+)
+# One open cart per account. The composite key keeps every line in its restaurant.
+carts = Table(
+    "carts",
+    metadata,
+    owned(primary_key=True),
+    Column("restaurant_id", String(16), nullable=False),
+    UniqueConstraint("owner", "restaurant_id", name="uq_carts_owner_restaurant"),
+)
+cart_items = Table(
+    "cart_items",
+    metadata,
+    Column("owner", String(64), primary_key=True),
+    Column("dish_id", String(16), primary_key=True),
+    Column("restaurant_id", String(16), nullable=False),
+    Column("quantity", Integer, nullable=False),
+    Column("position", Integer, nullable=False),
+    ForeignKeyConstraint(
+        ["owner", "restaurant_id"],
+        ["carts.owner", "carts.restaurant_id"],
+        name="fk_cart_items_cart",
+        ondelete="CASCADE",
+    ),
+    CheckConstraint("quantity BETWEEN 1 AND 20", name="ck_cart_items_quantity"),
+)
+previews = Table(
+    "previews",
+    metadata,
+    Column("confirmation_id", String(64), primary_key=True),
+    owned(),
+    Column("cart_version", Integer, nullable=False),
+    Column("total", Integer, nullable=False),
+    Column("expires_at", Double, nullable=False),
+    Column("first_yes", String(80)),
+    Column("active", Boolean, nullable=False),
+    Column("snapshot", JSON, nullable=False),
+    CheckConstraint("total > 0", name="ck_previews_total"),
+)
+Index(
+    "uq_previews_active_owner",
+    previews.c.owner,
+    unique=True,
+    postgresql_where=previews.c.active,
+)
+orders = Table(
+    "orders",
+    metadata,
+    Column("id", String(40), primary_key=True),
+    owned(index=True),
+    Column("confirmation_id", String(64), nullable=False),
+    Column("total", Integer, nullable=False),
+    Column("placed_at", Double, nullable=False),
+    Column("cancelled", Boolean, nullable=False, server_default="false"),
+    Column("reason", String(500)),
+    Column("snapshot", JSON, nullable=False),
+    UniqueConstraint("confirmation_id", name="uq_orders_confirmation"),
+    CheckConstraint("total > 0", name="ck_orders_total"),
+)
+order_events = Table(
+    "order_events",
+    metadata,
+    Column("order_id", ForeignKey("orders.id", ondelete="CASCADE"), primary_key=True),
+    Column("status", String(24), primary_key=True),
+    Column("at", Double, nullable=False),
+    Column("announced", Boolean, nullable=False, server_default="false"),
+)
+Index(
+    "ix_order_events_due",
+    order_events.c.at,
+    postgresql_where=~order_events.c.announced,
+)
+turns = Table(
+    "turns",
+    metadata,
+    owned(primary_key=True),
+    Column("turn_id", String(80), primary_key=True),
+    Column("started", Double, nullable=False),
+    Column("response", JSON(none_as_null=True)),
+)
+events = Table(
+    "events",
+    metadata,
+    owned(primary_key=True),
+    Column("seq", BigInteger, primary_key=True),
+    Column("kind", String(24), nullable=False),
+    Column("payload", JSON, nullable=False),
+    Column("at", Double, nullable=False),
+)
+groups = Table(
+    "groups",
+    metadata,
+    Column("id", String(40), primary_key=True),
+    Column("code", String(64), unique=True, nullable=False),
+    Column("host", ForeignKey("accounts.key", ondelete="CASCADE"), nullable=False),
+    Column("city", String(40), nullable=False),
+    Column("restaurant_id", String(16)),
+    Column("status", String(12), nullable=False),
+    Column("version", Integer, nullable=False, server_default="0"),
+    Column("expires_at", Double, nullable=False),
+    Column("quote", JSON(none_as_null=True)),
+    Column("order_id", ForeignKey("orders.id", ondelete="SET NULL")),
+    CheckConstraint("status IN ('open', 'locked', 'ordered')", name="ck_groups_status"),
+)
+group_members = Table(
+    "group_members",
+    metadata,
+    Column("group_id", ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True),
+    owned(primary_key=True, index=True),
+    Column("name", String(40), nullable=False),
+    Column("joined", Double, nullable=False),
+)
+group_items = Table(
+    "group_items",
+    metadata,
+    Column("group_id", String(40), primary_key=True),
+    Column("owner", String(64), primary_key=True),
+    Column("dish_id", String(16), primary_key=True),
+    Column("quantity", Integer, nullable=False),
+    ForeignKeyConstraint(
+        ["group_id", "owner"],
+        ["group_members.group_id", "group_members.owner"],
+        name="fk_group_items_member",
+        ondelete="CASCADE",
+    ),
+    CheckConstraint("quantity BETWEEN 1 AND 20", name="ck_group_items_quantity"),
 )
 
 
@@ -75,7 +230,7 @@ def digest(token):
 def issue(conn, owner):
     token = "twg_" + secrets.token_urlsafe(32)
     conn.execute(
-        sessions.insert().values(
+        insert(sessions).values(
             key=digest(token), owner=owner, expires=int(time.time()) + 86400 * 7
         )
     )
@@ -85,37 +240,238 @@ def issue(conn, owner):
 def create(profile, member=None):
     owner = secrets.token_hex(32)
     with engine.begin() as conn:
-        conn.execute(
-            accounts.insert().values(
-                key=owner,
-                state={
-                    "profile": profile,
-                    "cart": {},
-                    "version": 0,
-                    "orders": {},
-                    "quote": None,
-                },
-            )
-        )
+        conn.execute(insert(accounts).values(key=owner, profile=profile))
         if member:
-            conn.execute(members.insert().values(owner=owner, **member))
+            conn.execute(insert(members).values(owner=owner, **member))
         return issue(conn, owner)
 
 
-def transact(token, fn, write=True):
-    with engine.begin() as conn:
-        key = conn.scalar(
-            select(sessions.c.owner).where(
-                sessions.c.key == digest(token), sessions.c.expires > time.time()
-            )
+def authenticate(conn, token):
+    owner = conn.scalar(
+        select(sessions.c.owner).where(
+            sessions.c.key == digest(token), sessions.c.expires > time.time()
         )
-        query = select(accounts.c.state).where(accounts.c.key == key)
-        state = conn.scalar(query.with_for_update() if write else query)
-        if state is None:
-            raise HTTPException(401, "Invalid token")
-        result = fn(state)
-        if write:
+    )
+    if owner is None:
+        raise HTTPException(401, "Invalid token")
+    return owner
+
+
+def owner_of(token):
+    with engine.connect() as conn:
+        return authenticate(conn, token)
+
+
+def load(conn, owner, lock):
+    query = select(accounts).where(accounts.c.key == owner)
+    account = conn.execute(query.with_for_update() if lock else query).first()
+    if account is None:
+        raise HTTPException(401, "Invalid token")
+    lines = conn.execute(
+        select(cart_items)
+        .where(cart_items.c.owner == owner)
+        .order_by(cart_items.c.position)
+    )
+    quote = conn.execute(
+        select(previews).where(previews.c.owner == owner, previews.c.active)
+    ).first()
+    if quote:
+        first = {"first_yes": quote.first_yes} if quote.first_yes else {}
+        quote = dict(quote.snapshot, expires_at=quote.expires_at, **first)
+    placed = {}
+    for o in conn.execute(
+        select(orders)
+        .where(orders.c.owner == owner)
+        .order_by(orders.c.placed_at, orders.c.id)
+    ):
+        placed[o.id] = dict(o.snapshot, timeline={})
+        if o.cancelled:
+            placed[o.id].update(cancelled=True, reason=o.reason or "")
+    for e in conn.execute(
+        select(order_events)
+        .join(orders)
+        .where(orders.c.owner == owner)
+        .order_by(order_events.c.at)
+    ):
+        placed[e.order_id]["timeline"][e.status] = e.at
+    return dict(
+        profile=account.profile,
+        cart={line.dish_id: line.quantity for line in lines},
+        version=account.version,
+        orders=placed,
+        quote=quote,
+        seq=account.event_seq,
+    )
+
+
+def emit(conn, owner, *changes):
+    """Append durable events. The account lock allocates gapless per-user sequences."""
+    if not changes:
+        return
+    last = conn.scalar(
+        update(accounts)
+        .where(accounts.c.key == owner)
+        .values(event_seq=accounts.c.event_seq + len(changes))
+        .returning(accounts.c.event_seq)
+    )
+    first = last - len(changes) + 1
+    conn.execute(
+        insert(events),
+        [
+            dict(owner=owner, seq=first + i, kind=kind, payload=payload, at=time.time())
+            for i, (kind, payload) in enumerate(changes)
+        ],
+    )
+    # Delivered only if this transaction commits. The key grants no access.
+    conn.execute(select(func.pg_notify(CHANNEL, owner)))
+
+
+def insert_order(conn, owner, order):
+    timeline = order["timeline"]
+    conn.execute(
+        insert(orders).values(
+            id=order["order_id"],
+            owner=owner,
+            confirmation_id=order["confirmation_id"],
+            total=order["total"],
+            placed_at=timeline["PLACED"],
+            snapshot={k: v for k, v in order.items() if k != "timeline"},
+        )
+    )
+    conn.execute(
+        insert(order_events),
+        [
+            dict(order_id=order["order_id"], status=k, at=v, announced=k == "PLACED")
+            for k, v in timeline.items()
+        ],
+    )
+
+
+def save(conn, owner, old, new):
+    changes = []
+    if (old["profile"], old["version"]) != (new["profile"], new["version"]):
+        conn.execute(
+            update(accounts)
+            .where(accounts.c.key == owner)
+            .values(profile=new["profile"], version=new["version"])
+        )
+    if list(old["cart"].items()) != list(new["cart"].items()):
+        conn.execute(delete(carts).where(carts.c.owner == owner))
+        if new["cart"]:
+            from ..catalog import dishes
+
+            venue = dishes[next(iter(new["cart"]))]["restaurant_id"]
+            conn.execute(insert(carts).values(owner=owner, restaurant_id=venue))
             conn.execute(
-                update(accounts).where(accounts.c.key == key).values(state=state)
+                insert(cart_items),
+                [
+                    dict(
+                        owner=owner,
+                        dish_id=k,
+                        restaurant_id=dishes[k]["restaurant_id"],
+                        quantity=q,
+                        position=i,
+                    )
+                    for i, (k, q) in enumerate(new["cart"].items())
+                ],
             )
+    if old["version"] != new["version"]:
+        changes.append(("cart-updated", {"version": new["version"]}))
+    elif old["profile"] != new["profile"]:
+        changes.append(("profile-updated", {}))
+    before, after = old["quote"], new["quote"]
+    if before != after:
+        if before and (
+            not after or before["confirmation_id"] != after["confirmation_id"]
+        ):
+            conn.execute(
+                update(previews)
+                .where(previews.c.confirmation_id == before["confirmation_id"])
+                .values(active=False)
+            )
+            before = None
+        if after and before:
+            conn.execute(
+                update(previews)
+                .where(previews.c.confirmation_id == after["confirmation_id"])
+                .values(
+                    expires_at=after["expires_at"], first_yes=after.get("first_yes")
+                )
+            )
+        elif after:
+            conn.execute(
+                insert(previews).values(
+                    confirmation_id=after["confirmation_id"],
+                    owner=owner,
+                    cart_version=after["version"],
+                    total=after["total"],
+                    expires_at=after["expires_at"],
+                    active=True,
+                    snapshot=after,
+                )
+            )
+        changes.append(("confirm-required" if after else "quote-closed", {}))
+    for oid, order in new["orders"].items():
+        if oid not in old["orders"]:
+            insert_order(conn, owner, order)
+            changes.append(("order-status", {"order_id": oid, "status": "PLACED"}))
+        elif order.get("cancelled") and not old["orders"][oid].get("cancelled"):
+            conn.execute(
+                update(orders)
+                .where(orders.c.id == oid)
+                .values(cancelled=True, reason=order.get("reason", "")[:500])
+            )
+            changes.append(("order-status", {"order_id": oid, "status": "CANCELLED"}))
+    emit(conn, owner, *changes)
+
+
+def transact(token, fn, write=True):
+    if not write:
+        # One snapshot across the queries, so a read never mixes two versions.
+        with engine.connect().execution_options(
+            isolation_level="REPEATABLE READ"
+        ) as conn:
+            return fn(load(conn, authenticate(conn, token), False))
+    with engine.begin() as conn:
+        owner = authenticate(conn, token)
+        state = load(conn, owner, True)
+        before = copy.deepcopy(state)
+        result = fn(state)
+        save(conn, owner, before, state)
         return result
+
+
+def reserve_turn(token, turn_id):
+    """Return a saved response, or claim the turn and return None."""
+    now = time.time()
+    with engine.begin() as conn:
+        owner = authenticate(conn, token)
+        key = (turns.c.owner == owner) & (turns.c.turn_id == turn_id)
+        claimed = conn.execute(
+            text(
+                "INSERT INTO turns (owner, turn_id, started) VALUES (:o, :t, :now) "
+                "ON CONFLICT DO NOTHING"
+            ),
+            dict(o=owner, t=turn_id, now=now),
+        ).rowcount
+        if claimed:
+            return None
+        row = conn.execute(select(turns).where(key).with_for_update()).first()
+        if row and row.response is not None:
+            return row.response
+        # A process that died mid-turn must not block its retry forever.
+        if row and row.started > now - 120:
+            raise HTTPException(409, "Turn in progress. Refresh your cart.")
+        conn.execute(update(turns).where(key).values(started=now))
+        return None
+
+
+def finish_turn(token, turn_id, response):
+    """Save the reply. With no reply, release the claim so the user can retry."""
+    with engine.begin() as conn:
+        owner = authenticate(conn, token)
+        key = (turns.c.owner == owner) & (turns.c.turn_id == turn_id)
+        if response is None:
+            conn.execute(delete(turns).where(key))
+        else:
+            conn.execute(update(turns).where(key).values(response=response))

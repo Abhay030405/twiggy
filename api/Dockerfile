@@ -11,4 +11,4 @@ COPY api/migrations ./migrations
 COPY api/alembic.ini .
 COPY scripts/mcp_smoke.py .
 USER 10001:10001
-CMD ["uvicorn","app.main:app","--host","0.0.0.0","--port","8000"]
+CMD ["uvicorn","app.main:app","--host","0.0.0.0","--port","8000","--proxy-headers","--forwarded-allow-ips","*"]

@@ -1,7 +1,8 @@
 import asyncio
-import json
+import logging
+import uuid
 from collections import defaultdict, deque
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from time import monotonic
 from typing import Literal
@@ -12,11 +13,13 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 from sqlalchemy import text
 
+from . import groups
 from .agent import Turn, chat
 from .auth import Credentials, cookie, login, personal, register, revoke
-from .cart import cart, status
+from .cart import cart, release, status
 from .catalog import cities
-from .db import create, engine, transact
+from .db import create, engine, finish_turn, owner_of, reserve_turn, transact
+from .events import listen, stream, tick
 from .mcp_server import actor, http, server, tools
 from .policy import normalize
 
@@ -25,13 +28,30 @@ from .policy import normalize
 async def lifespan(app):
     # Alembic owns schema creation. Fail before accepting requests if it hasn't run.
     ready()
-    async with server.session_manager.run():
-        yield
+    workers = [asyncio.create_task(listen()), asyncio.create_task(tick())]
+    try:
+        async with server.session_manager.run():
+            yield
+    finally:
+        for worker in workers:
+            worker.cancel()
+            with suppress(asyncio.CancelledError):
+                await worker
 
 
 app = FastAPI(lifespan=lifespan)
+access = logging.getLogger("uvicorn.error")
 limits = defaultdict(deque)
 public = {"/api/eval/token", "/api/session", "/api/cities", "/api/signup", "/api/login"}
+
+
+class Preferences(BaseModel):
+    """Partial profile edit from the signed-in person, never from chat or tools."""
+
+    city: str | None = None
+    diet: Literal["veg", "jain", "nonveg", "eggetarian"] | None = None
+    allergens: list[str] | None = None
+    budget: int | None = Field(default=None, gt=0)
 
 
 class Profile(BaseModel):
@@ -69,11 +89,25 @@ async def authorize(request: Request, call_next):
             attempts.append(now)
         if path not in public:
             try:
-                transact(token, lambda s: None, False)
+                await asyncio.to_thread(owner_of, token)
             except HTTPException:
                 return JSONResponse({"detail": "Sign in first"}, 401)
         actor.set(token)
+    started = monotonic()
     response = await call_next(request)
+    if path.startswith("/api/") or path == "/mcp":
+        # Route templates only. Raw paths, tokens and chat text stay out of logs.
+        request_id = uuid.uuid4().hex[:12]
+        response.headers["X-Request-ID"] = request_id
+        route = getattr(request.scope.get("route"), "path", "") or "/mcp"
+        access.info(
+            "request=%s method=%s route=%s status=%s ms=%d",
+            request_id,
+            request.method,
+            route,
+            response.status_code,
+            (monotonic() - started) * 1000,
+        )
     if path.startswith("/api/") or path == "/mcp":
         response.headers["Cache-Control"] = "no-store"
     return response
@@ -87,7 +121,7 @@ def health():
 @app.get("/readyz")
 def ready():
     with engine.connect() as conn:
-        conn.execute(text("SELECT 1 FROM accounts LIMIT 1"))
+        conn.execute(text("SELECT event_seq FROM accounts LIMIT 1"))
     return health()
 
 
@@ -147,31 +181,47 @@ def snapshot(s):
         profile=s["profile"],
         quote=s["quote"],
         order=status(latest) if latest else None,
+        seq=s["seq"],
     )
+
+
+def full_state(token):
+    return dict(transact(token, snapshot, False), group=groups.current(token))
 
 
 @app.get("/api/state")
 def state():
-    return transact(actor.get(), snapshot, False)
+    return full_state(actor.get())
+
+
+@app.patch("/api/profile")
+def edit_profile(changes: Preferences, request: Request):
+    if identity(request):
+        raise HTTPException(403, "Edit preferences in the web app")
+    wanted = {k: v for k, v in changes.model_dump().items() if v is not None}
+
+    def apply(s):
+        old = s["profile"]
+        kept = {k: old[k] for k in Profile.model_fields}
+        clean = validated(Profile(**{**kept, **wanted}))
+        if clean["city"] != old["city"]:
+            s["cart"] = {}
+        old.update(clean)
+        release(old)
+        s.update(version=s["version"] + 1, quote=None)
+        return old
+
+    return transact(actor.get(), apply)
 
 
 @app.get("/api/events")
-async def events():
+async def events(request: Request):
     token = actor.get()
-
-    async def generate():
-        previous = None
-        while True:
-            value = await asyncio.to_thread(transact, token, snapshot, False)
-            if value != previous:
-                yield "event: state\ndata: " + json.dumps(value) + "\n\n"
-                previous = value
-            else:
-                yield ": ping\n\n"
-            await asyncio.sleep(2)
-
+    owner = await asyncio.to_thread(owner_of, token)
+    last = request.headers.get("last-event-id", "")
+    cursor = int(last) if last.isascii() and last.isdigit() and len(last) < 19 else None
     return StreamingResponse(
-        generate(),
+        stream(token, owner, full_state, cursor),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-store"},
     )
@@ -181,23 +231,51 @@ async def events():
 async def message(turn: Turn):
     token = actor.get()
 
-    def reserve(state):
-        turns = state.setdefault("turns", {})
-        if turn.turn_id in turns:
-            cached = turns[turn.turn_id]
-            if cached is None:
-                raise HTTPException(409, "Turn in progress. Refresh your cart.")
-            return cached
-        turns[turn.turn_id] = None
-        while len(turns) > 20:
-            turns.pop(next(iter(turns)))
-
-    previous = transact(token, reserve)
+    previous = await asyncio.to_thread(reserve_turn, token, turn.turn_id)
     if previous:
         return previous
-    result = await chat(app, token, turn)
-    transact(token, lambda s: s["turns"].update({turn.turn_id: result}))
+    result = None
+    try:
+        result = await chat(app, token, turn)
+    finally:
+        # Released on failure. Placement retries stay safe through the quote ID.
+        await asyncio.to_thread(finish_turn, token, turn.turn_id, result)
     return result
+
+
+@app.post("/api/groups")
+def group_create(body: groups.Name):
+    return groups.create(actor.get(), body.name)
+
+
+@app.post("/api/groups/join")
+def group_join(body: groups.Join):
+    return groups.join(actor.get(), body.code, body.name)
+
+
+@app.post("/api/groups/items")
+def group_item(body: groups.Item):
+    return groups.set_item(actor.get(), body.dish_id, body.quantity)
+
+
+@app.post("/api/groups/lock")
+def group_lock(body: groups.Lock):
+    return groups.set_lock(actor.get(), body.locked)
+
+
+@app.post("/api/groups/leave")
+def group_leave():
+    return groups.leave(actor.get())
+
+
+@app.post("/api/groups/preview")
+def group_preview():
+    return groups.preview(actor.get())
+
+
+@app.post("/api/groups/place")
+def group_place(body: groups.Place):
+    return groups.place(actor.get(), body.confirmation_id, body.acknowledge_high_value)
 
 
 @app.get("/api/restaurants")

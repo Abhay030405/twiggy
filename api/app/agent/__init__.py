@@ -7,6 +7,7 @@ import httpx
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
+from ..cart import release
 from ..catalog import dishes, restaurants
 from ..db import transact
 from ..policy import ALIASES, normalize
@@ -19,6 +20,24 @@ class Turn(BaseModel):
         default_factory=lambda: uuid.uuid4().hex, max_length=80, min_length=1
     )
     confirmation_id: str | None = None
+
+
+NUMBERS = {
+    word: value
+    for value, words in enumerate(
+        "ek one,do two,teen three,char chaar four,paanch five,six,seven,eight,nine,ten".split(
+            ","
+        ),
+        1,
+    )
+    for word in words.split()
+}
+COUNT = r"(\d+|" + "|".join(NUMBERS) + ")"
+MILD = r"\b(?:kam teekha|(?:not|less|no|non|without)[ -](?:too |very |so )?(?:spicy|teekha))\b"
+
+
+def number(word):
+    return int(word) if word.isdigit() else NUMBERS[word]
 
 
 def extract(text):
@@ -36,7 +55,7 @@ def extract(text):
             exclusions.extend(normalize([value]))
     if re.search(r"\b(jain|bina pyaaz lahsun)\b", text):
         constraints["request_diet"] = "jain"
-    elif re.search(r"\b(veg|vegetarian)\b", text):
+    elif re.search(r"(?<!non-)(?<!non )(?<!not )\b(veg|vegetarian)\b", text):
         constraints["request_diet"] = "veg"
     if m := re.search(
         r"(under|below|within|max|up to) (?:rs\.?|₹)?\s*(\d+)(?!\d| min)", text
@@ -44,13 +63,17 @@ def extract(text):
         constraints["cap"] = int(m[2]) - int(m[1] in ("under", "below"))
     if m := re.search(r"(\d+) min", text):
         constraints["max_eta"] = int(m[1])
-    if re.search(r"\b(spicy|teekha)\b", text) and "kam teekha" not in text:
+    if re.search(r"\b(spicy|teekha)\b", re.sub(MILD, "", text)):
         constraints["min_spice"] = 4
     return exclusions, constraints
 
 
 def tighten(s, excluded, limits):
     p = s["profile"]
+    if not s["cart"]:
+        # Nothing is being edited, so a restated limit replaces the last request's.
+        for k in limits:
+            p.pop(k, None)
     p["allergens"] = sorted(set(p["allergens"] + excluded))
     for k, v in limits.items():
         if k == "request_diet":
@@ -70,6 +93,7 @@ async def chat(app, token, turn):
         r"\1 \2, no \3",
         text,
     )
+    text = re.sub(r"\bbir(?:i)?y?ani(s?)\b", r"biryani\1", text)
     trace = []
 
     def reply(message, action="answer", **extra):
@@ -209,7 +233,7 @@ async def chat(app, token, turn):
                     limits.setdefault("request_diet", inferred.diet)
             profile = transact(token, lambda s: tighten(s, excluded, limits))
             if (
-                re.search(r"allerg|\b(without|avoid|no|bina) ", text)
+                re.search(r"allerg|\b(without|avoid|no|bina) ", re.sub(MILD, "", text))
                 and not excluded
                 and "bina pyaaz lahsun" not in text
             ):
@@ -222,14 +246,10 @@ async def chat(app, token, turn):
                 if len(current["lines"]) != 1 or "swap" in text:
                     return reply("Which dish would you like to change?", "clarify")
                 line = current["lines"][0]
-                match = re.search(r"\d+", text)
-                qty = (
-                    int(match[0])
-                    if match
-                    else line["quantity"] + 1
-                    if "ek aur" in text
-                    else 2
-                )
+                match = re.search(rf"make it {COUNT}\b", text)
+                if not match and "ek aur" not in text:
+                    return reply("How many portions, between 1 and 20?", "clarify")
+                qty = number(match[1]) if match else line["quantity"] + 1
                 if not 1 <= qty <= 20:
                     return reply(
                         "Please choose a quantity between 1 and 20.", "clarify"
@@ -306,16 +326,18 @@ async def chat(app, token, turn):
                     )
                 qty = 2 if "for two" in text else inferred.quantity if inferred else 1
                 if m := re.search(
-                    r"\b(\d+) (?:paneer|chicken|dosa|biryani|egg|rice)", text
+                    rf"\b{COUNT} (?:plates? )?"
+                    r"(?:paneer|chicken|masala|dosa|biryani|egg|rice|idli|roll|dal)",
+                    text,
                 ):
-                    qty = int(m[1])
+                    qty = number(m[1])
                 if not 1 <= qty <= 20:
                     return reply("How many portions, between 1 and 20?", "clarify")
                 found = await call(
                     "search_restaurants",
                     query=query,
                     max_price=profile.get("cap", 999999) // qty,
-                    spice_max=2 if re.search("light|halka|kam teekha", text) else 5,
+                    spice_max=2 if re.search("light|halka|" + MILD, text) else 5,
                     sort_by="price"
                     if "sasta" in text
                     else "eta"
@@ -324,6 +346,13 @@ async def chat(app, token, turn):
                 )
                 if not found["dishes"]:
                     other = await call("search_restaurants", limit=1)
+
+                    def forget(s):
+                        if not s["cart"]:
+                            release(s["profile"])
+
+                    # A failed search must not restrict the next, unrelated one.
+                    transact(token, forget)
                     suggestion = (
                         " Try " + other["dishes"][0]["name"] + " instead?"
                         if other["dishes"]
