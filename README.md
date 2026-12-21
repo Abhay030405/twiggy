@@ -4,6 +4,7 @@ Start with the **[implementation plan](IMPLEMENTATION_PLAN.md)** for the seven-d
 
 | Document | Use it for |
 |---|---|
+| [Agent instructions](AGENTS.md) | Documentation, verification and local commit workflow |
 | [Architecture](ARCHITECTURE.md) | Service boundaries, tool contracts, data model and checkout sequence |
 | [Operations](docs/OPERATIONS.md) | Docker setup, release requirements, monitoring, backup and rollback |
 | [Evaluation log](EVAL_LOG.md) | Recording reproducible results and fixes |
