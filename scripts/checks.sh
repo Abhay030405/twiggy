@@ -9,7 +9,9 @@ logs=$(mktemp -d)
 start() {
     name=$1
     shift
-    ("$@" >"$logs/$name" 2>&1; echo $? >"$logs/$name.exit") &
+    # Test the result here. Under set -e a bare failure would end the subshell
+    # before its exit code is saved, and hide every other part.
+    (if "$@" >"$logs/$name" 2>&1; then echo 0; else echo $?; fi >"$logs/$name.exit") &
 }
 start tests python -m pytest -p no:cacheprovider api/tests -q
 start official python -m evals.run --suite official --repeats 3
