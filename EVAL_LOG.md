@@ -41,6 +41,7 @@ The web app was rebuilt with a suggestion mode in `/api/chat`. The headless conv
 | “biryani” in Chennai | Could miss the dish itself | Restaurant names filled the first 50 results | `test_crowded_restaurant_names_do_not_hide_a_dish` |
 | “No fish” | Would have been reported as clear | The catalog never tags fish | `test_missing_allergens_are_unknown` |
 | Results heading | Not announced as a heading | `role="status"` on the title | `order.cjs` |
+| Closing or leaving a group | Page crashed (found by hand in Chrome) | The leave receipt was stored as a group | `group.cjs` |
 
 ## 21 December 2026 · Dataset v1 on SQLite
 

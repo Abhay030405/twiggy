@@ -112,11 +112,15 @@ export function useDialog<T extends HTMLElement>(open: boolean, close: () => voi
         all[0]?.focus();
       }
     };
+    // Keep the scrollbar's space, so the page doesn't shift when it goes.
+    const bar = innerWidth - document.documentElement.clientWidth;
+    document.body.style.paddingRight = bar ? bar + "px" : "";
     document.documentElement.classList.add("locked");
     addEventListener("keydown", key);
     return () => {
       removeEventListener("keydown", key);
       document.documentElement.classList.remove("locked");
+      document.body.style.paddingRight = "";
       before?.focus({ preventScroll: true });
     };
   }, [open]);

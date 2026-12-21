@@ -141,6 +141,13 @@ function Live({ group }: { group: GroupOrder }) {
       commit({ group: await api<GroupOrder>(path, body) });
       await load();
     });
+  /** Leaving answers with a receipt, not a group, so read the state again. */
+  const leave = () =>
+    act(async () => {
+      await api("groups/leave", {});
+      setPicking(false);
+      await load();
+    });
   const place = () =>
     act(async () => {
       const quote = second ?? (await preview());
@@ -357,7 +364,7 @@ function Live({ group }: { group: GroupOrder }) {
               className="link"
               style={{ width: "max-content" }}
               disabled={busy}
-              onClick={() => send("groups/leave")}
+              onClick={leave}
             >
               {ordered
                 ? "Close this page"

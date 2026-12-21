@@ -73,6 +73,18 @@ const url = process.env.BASE_URL || "http://127.0.0.1:8080";
     const state = await (await guest.request.get(url + "/api/state")).json();
     assert.deepEqual(state.profile.allergens, ["peanut"]);
     assert.equal(state.group.status, "ordered");
+
+    // Leaving an ordered group, then closing an open one, both return to the start.
+    await press(host, "Close this page");
+    await host.getByRole("heading", { name: /^Everyone picks/ }).waitFor();
+    await host.getByLabel("Your name").fill("Asha");
+    await press(host, "Start a group order");
+    await press(host, "Close group order");
+    await host.getByRole("heading", { name: /^Everyone picks/ }).waitFor();
+    assert.equal(
+      (await (await host.request.get(url + "/api/state")).json()).group,
+      null,
+    );
     for (const p of [host, guest])
       assert.equal(await p.locator(".toast.bad").count(), 0);
     assert.deepEqual(errors, []);
