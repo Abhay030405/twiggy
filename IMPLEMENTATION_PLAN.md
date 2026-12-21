@@ -4,7 +4,7 @@
 
 Build one reliable ordering path that works equally well from the Genie website and an independent MCP client. The first end-to-end demo should let a person find dinner, change the cart from a second client, see the old quote rejected, confirm the revised amount and track exactly one simulated order.
 
-**First release decision** — Use a modular FastAPI application, a React frontend, PostgreSQL and Caddy on one always-on machine. Keep checkout in one database transaction. Add voice, group orders and extra infrastructure only after the ordering path passes its release tests.
+**First release decision** — Use a modular FastAPI application, a Next.js App Router frontend, PostgreSQL and Caddy on one always-on machine. Keep checkout in one database transaction. Add voice, group orders and extra infrastructure only after the ordering path passes its release tests.
 
 [Architecture and transaction design](ARCHITECTURE.md) · [Docker and operations](docs/OPERATIONS.md) · [Evaluation log](EVAL_LOG.md) · [Workspace quick start](README.md)
 
@@ -42,7 +42,7 @@ Work in deployable increments. Start a minimal test alongside each feature. Keep
 
 ### First four implementation changes
 
-1. **Reproducible foundation.** Add `api/pyproject.toml` with a lockfile, `api/app/main.py`, typed settings, Alembic and the readiness endpoints. Add Vite with a package lock. Build the two release images using the [image contracts](docs/OPERATIONS.md). Extend local Compose for one-command startup. Keep a deterministic fixture mode that requires no paid provider.
+1. **Reproducible foundation.** Add `api/pyproject.toml` with a lockfile, `api/app/main.py`, typed settings, Alembic and the readiness endpoints. Initialize Next.js with TypeScript in `web/`, commit the npm lockfile and add `src/app/layout.tsx` and `src/app/page.tsx`. Build the two release images using the [image contracts](docs/OPERATIONS.md). Extend local Compose for one-command startup. Keep a deterministic fixture mode that requires no paid provider.
 2. **Data and policy.** Implement `api/seed/load.py`, `sanitize.py` and an audit report. Create the pure policy functions, a fixed-clock fixture, sample catalog and property tests. Expose search and menu with a real database. Use synthetic fixtures while waiting for licensed inputs.
 3. **Order integrity.** Complete auth, profile and eval token before writable routes. Add cart and checkout migrations, the confirmation transaction and race tests using separate PostgreSQL connections. Prove retry safety before adding an LLM.
 4. **Independent client.** Mount the official Python MCP SDK at exactly `/mcp`, snapshot its tool schemas and run a complete lifecycle over HTTP. Reuse this client in Genie. A direct Python service call in an MCP integration test misses the most important compatibility failures.
@@ -72,6 +72,7 @@ Twiggy/
 │   ├── seed/
 │   └── tests/{unit,property,integration,api,mcp}/
 ├── web/
+│   ├── src/app/            Next.js App Router layouts, pages and evals route
 │   ├── src/{chat,cart,trace,evals,voice,group}/
 │   └── tests/e2e/
 ├── evals/{intents,results}/
@@ -116,7 +117,7 @@ Use a bounded Python loop and an OpenAI-compatible provider adapter. Start with 
 3. Ask one focused question for “something nice” without history, “make it two” without a unique referent, or a doubtful venue. Otherwise state reversible defaults and search. Offer an eligible usual order for a returning user.
 4. Allow up to eight tool steps total, including at most one repair attempt. Exclude `place_order` from model tools. Gate cancellation and clearing on explicit user intent. Recheck final constraints before displaying a quote. Stop on a repeated call with no progress.
 5. Render a server-issued quote with lines, amount, ETA, destination summary, warnings and expiry. Only the trusted confirmation handler can submit from Genie. Never stream a success claim until the server returns an order ID.
-6. Show accessible keyboard controls, a live cart and collapsible trace with redacted arguments, counts, timings and reasons for blocks. Use React, TypeScript, Vite, Tailwind and shadcn/ui. Test narrow screens, double-clicks, offline reconnect and stale browser tabs.
+6. Build pages with Next.js App Router, TypeScript, Tailwind and shadcn/ui. Use Client Components for chat, live cart, speech and a collapsible trace with redacted arguments, counts, timings and reasons for blocks. Test keyboard controls, narrow screens, double-clicks, offline reconnect, direct page loads and stale browser tabs.
 
 ## 6. Prove the behaviour
 

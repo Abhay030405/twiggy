@@ -6,9 +6,9 @@
 
 ```mermaid
 flowchart TD
-    Browser[React web app] -->|HTTPS session and SSE| Edge[Caddy]
+    Browser[Next.js web UI] -->|HTTPS session and SSE| Edge[Caddy]
     External[Inspector, Cursor, Claude, evaluator] -->|HTTPS bearer| Edge
-    Edge -->|static assets| Web[React build]
+    Edge -->|static assets| Web[Next.js static export]
     subgraph API [One FastAPI process]
         HTTP[REST and SSE]
         MCP[Stateless MCP endpoint]
@@ -34,6 +34,14 @@ flowchart TD
 Use Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2 async, Alembic and the official Python MCP SDK. Pin a tested dependency set in a lockfile. Use the [Streamable HTTP binding](https://modelcontextprotocol.io/specification/latest/basic/transports) with JSON tool responses and explicit resource IDs. Keep browser event streams separate from MCP transport. Test the exact mounted path, including absence of unintended redirects.
 
 One process keeps the initial ticker and deployment simple. PostgreSQL owns all state required after a restart. Genie calls a fixed internal URL over async HTTP. Never hold a transaction, DB connection or synchronous worker while waiting for the model or a nested MCP call. Cap simultaneous agent turns so external clients and checkout retain capacity.
+
+## Web application
+
+Use **Next.js App Router and TypeScript** under `web/src/app/`. For the first release, use a [Next.js static export](https://nextjs.org/docs/app/guides/static-exports) served by Caddy. This keeps Node.js in the build stage and leaves FastAPI as the only application server.
+
+Export the page shells at build time. Use Client Components to fetch session-specific data from same-origin `/api` routes and subscribe to `/api/events` after mount. Close the stream on unmount. FastAPI owns cookies, CSRF checks, authentication and all writes. Keep user data and credentials out of generated HTML and browser bundles. Avoid request-time Next.js handlers and Server Actions in this deployment.
+
+Use `/` for ordering and `/evals/` for the sanitized report. If groups ship, use an exported group page that exchanges a link code with FastAPI at runtime. Do not prebuild private invitation URLs.
 
 ## Identity and authorization
 

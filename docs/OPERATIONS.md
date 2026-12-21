@@ -20,7 +20,9 @@ With a Docker engine, run the [local quick start](../README.md#local-database) a
 | `db` | PostgreSQL 16, persistent `pgdata`, TLS or private-network access only. No production host port. Use the same reviewed image digest for restore tests. |
 | `migrate` | Same image as API, contains Alembic, migrations and CLI. Run `alembic upgrade head` once with a migration-only credential. Fail the release on nonzero exit. |
 | `api` | Build `api/Dockerfile` from the repository root. Multi-stage Python 3.12 build with locked dependencies, no compilers in runtime. Run as UID/GID 10001 with a read-only filesystem and writable temporary directory. Include `app.main:app`, `uvicorn` and the Python health probe. |
-| `edge` | Build `web/Dockerfile` from the root. Compile React with a locked Node toolchain and `npm ci`. Copy only the generated assets into `/srv` of a pinned Caddy 2 image. Mount the [Caddyfile](../deploy/Caddyfile) read-only. Persist certificate data and config. |
+| `edge` | Build `web/Dockerfile` from the root. In the Node build stage, run `npm ci` then `npm run build` in `web/`. Copy the contents of `web/out/` into `/srv` of a pinned Caddy 2 image. Mount the [Caddyfile](../deploy/Caddyfile) read-only. Persist certificate data and config. |
+
+Configure Next.js with `output: 'export'` and `trailingSlash: true` in `web/next.config.ts`. Each page gets a directory with an index file. Check direct loads and refreshes of `/` and `/evals/`, a real `/_next/static/` asset and a 404 for a missing asset. Verify `/api`, `/mcp` and SSE still reach FastAPI through Caddy.
 
 Both Dockerfiles are planned alongside the first application code. Keep the root [.dockerignore](../.dockerignore) effective by using the repository as the build context and copying only required paths. Build for the actual host CPU architecture. Publish immutable image digests after tests. Keep provider keys out of the frontend bundle and build arguments.
 

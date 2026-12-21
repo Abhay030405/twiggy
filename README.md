@@ -8,6 +8,8 @@ Start with the **[implementation plan](IMPLEMENTATION_PLAN.md)** for the seven-d
 | [Operations](docs/OPERATIONS.md) | Docker setup, release requirements, monitoring, backup and rollback |
 | [Evaluation log](EVAL_LOG.md) | Recording reproducible results and fixes |
 
+The planned stack is **Next.js App Router with TypeScript** for the web UI and **FastAPI** for REST, MCP, chat and live events. Caddy serves the exported UI and proxies requests to FastAPI on the same origin.
+
 This is a planning scaffold. The local Compose stack defines PostgreSQL 16 with trigram search. The production template describes future API, migration and Caddy containers. The applications, release images and evaluation runner remain to be implemented.
 
 ## Local database

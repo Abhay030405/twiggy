@@ -23,6 +23,10 @@ __pycache__/
 .coverage*
 htmlcov/
 node_modules/
+.next/
+web/out/
+*.tsbuildinfo
+*.bundle
 dist/
 coverage/
 playwright-report/

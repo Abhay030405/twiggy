@@ -10,6 +10,10 @@
 **/.venv
 **/__pycache__
 **/node_modules
+**/.next
+web/out
+**/*.tsbuildinfo
+**/*.bundle
 **/dist
 evals/results
 data
