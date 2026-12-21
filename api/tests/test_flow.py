@@ -14,6 +14,42 @@ def client():
         yield c
 
 
+@pytest.mark.parametrize(
+    "text,action",
+    [
+        ("halka jain lunch", "preview"),
+        ("kam teekha dosa", "preview"),
+        ("meetha under 150", "preview"),
+        ("veg dosa bina moongphali", "preview"),
+        ("jaldi dosa", "preview"),
+        ("sasta dosa", "preview"),
+        ("teekha veg", "preview"),
+        ("bina pyaaz lahsun lunch", "preview"),
+        ("ek aur", "clarify"),
+        ("haan ji", "clarify"),
+        ("order kar do", "clarify"),
+        ("nahi", "answer"),
+        ("mat order karo", "answer"),
+        ("haan nahi", "answer"),
+        ("kuch accha", "clarify"),
+    ],
+)
+def test_hinglish(client, text, action):
+    t = token(client)
+    response = client.post(
+        "/api/chat", headers={"Authorization": "Bearer " + t}, json={"text": text}
+    ).json()
+    assert response["action"] == action
+    if action == "preview":
+        for d in response["quote"]["lines"]:
+            if "jain" in text or "lahsun" in text:
+                assert d["jain_friendly"]
+            if "moongphali" in text:
+                assert "peanut" not in d["allergens"]
+            if "teekha" in text:
+                assert d["spice_level"] <= 2 if "kam" in text else d["spice_level"] >= 4
+
+
 def token(c, **profile):
     return c.post("/api/eval/token", json=profile).json()["token"]
 

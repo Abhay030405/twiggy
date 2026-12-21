@@ -1,6 +1,12 @@
 # Twiggy Genie architecture
 
-**Proposed target for the [implementation plan](IMPLEMENTATION_PLAN.md).** This is the design contract for the application to be built. The repository currently contains infrastructure templates and module directories.
+**Target architecture for the [implementation plan](IMPLEMENTATION_PLAN.md).** The [README](README.md) describes the running simulator. The sections below include planned hardening work.
+
+## Implementation status
+
+The current application uses a read-only v1 catalog in memory and synchronous SQLAlchemy transactions. Alembic provisions accounts, members and sessions. A locked account row holds the cart, latest quote, recent turn results and orders as JSON. Placement compares the entire saved snapshot and version, then commits the order and cleared cart in the same transaction. SQLite uses an immediate transaction for local tests. PostgreSQL uses row locks. The normalized schema and unique order references below are future changes.
+
+The app uses scrypt password hashes, seven-day hashed bearer and cookie sessions, one shared command service, MCP Streamable HTTP and an in-process HTTP transport for Genie. The model adapter can extract constraints. Deterministic code selects tools, checks policy and handles consent. The browser receives an authorized SSE state snapshot on changes with two-second polling on the server. There is no event log or LISTEN/NOTIFY worker yet.
 
 ## Deployment and code boundaries
 

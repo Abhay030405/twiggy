@@ -1,6 +1,8 @@
 # Twiggy Genie implementation plan
 
-**21–27 December 2026 · Solo build · All times IST · Design and scaffold**
+**21–27 December 2026 · Solo build · All times IST · Design and acceptance criteria**
+
+**Build update** — The supplied v1 archive is now available. The [README](README.md) records the implemented scope, local launch, measured results and remaining deployment checks. The original planning assumptions and targets below remain for comparison.
 
 Build one reliable ordering path that works equally well from the Genie website and an independent MCP client. The first end-to-end demo should let a person find dinner, change the cart from a second client, see the old quote rejected, confirm the revised amount and track exactly one simulated order.
 
