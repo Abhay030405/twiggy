@@ -4,24 +4,7 @@ import { api, type Profile } from "../lib/api";
 import { inr } from "../lib/dish";
 import { useTwiggy } from "../order/store";
 import { Note, YouTabs } from "../ui/parts";
-
-const cities = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
-const diets = [
-  ["nonveg", "Everything"],
-  ["veg", "Vegetarian"],
-  ["jain", "Jain"],
-  ["eggetarian", "Eggetarian"],
-];
-const exclusions = [
-  ["peanut", "Peanut"],
-  ["tree_nut", "Tree nut"],
-  ["dairy", "Dairy"],
-  ["gluten", "Gluten"],
-  ["egg", "Egg"],
-  ["soy", "Soy"],
-  ["shellfish", "Shellfish"],
-  ["fish", "Fish"],
-];
+import { AllergenChoice, cities, DietChoice } from "./choices";
 
 export function Prefs() {
   const { state, run, load, say, go } = useTwiggy();
@@ -29,10 +12,11 @@ export function Prefs() {
   const [form, setForm] = useState({ city, diet, allergens, budget });
   const [busy, setBusy] = useState(false);
   const change = (f: Partial<Profile>) => setForm({ ...form, ...f });
+  /** Saving counts as confirming these. Forgetting them means asking again. */
   async function save(next: typeof form, message: string, leave: boolean) {
     setBusy(true);
     const done = await run(async () => {
-      await api("profile", next, "PATCH");
+      await api("profile", { ...next, confirmed: leave }, "PATCH");
       await load();
       return true;
     });
@@ -58,7 +42,7 @@ export function Prefs() {
       <div className="col">
         <section className="set">
           <h2 className="t1">Delivering to</h2>
-          <label className="col g8">
+          <div className="col g8">
             <select
               aria-label="City"
               value={form.city}
@@ -69,50 +53,38 @@ export function Prefs() {
               ))}
             </select>
             <span className="sm soft">
-              Changing city empties your bag, because those kitchens won’t reach
-              you.
+              Changing city empties your bag and removes your address, because
+              those kitchens won’t reach you.
             </span>
-          </label>
+            {state.email && (
+              <span style={{ overflowWrap: "anywhere" }}>
+                {state.address
+                  ? `${state.address.line}, ${state.address.area}, ${state.address.pincode}`
+                  : "No delivery address yet."}
+              </span>
+            )}
+            {state.email && (
+              <button
+                className="link"
+                style={{ width: "max-content" }}
+                onClick={() => go("setup", "address")}
+              >
+                {state.address ? "Change address" : "Add address"}
+              </button>
+            )}
+          </div>
         </section>
         <section className="set">
           <h2 className="t1">How you eat</h2>
-          <div className="row wrap g8">
-            {diets.map(([value, name]) => (
-              <button
-                key={value}
-                className={"tog" + (form.diet === value ? " on" : "")}
-                aria-pressed={form.diet === value}
-                onClick={() => change({ diet: value })}
-              >
-                {name}
-              </button>
-            ))}
-          </div>
+          <DietChoice value={form.diet} set={(diet) => change({ diet })} />
         </section>
         <section className="set">
           <h2 className="t1">Never show me</h2>
           <div className="col g16">
-            <div className="row wrap g8">
-              {exclusions.map(([value, name]) => {
-                const on = form.allergens.includes(value);
-                return (
-                  <button
-                    key={value}
-                    className={"tog" + (on ? " on" : "")}
-                    aria-pressed={on}
-                    onClick={() =>
-                      change({
-                        allergens: on
-                          ? form.allergens.filter((a) => a !== value)
-                          : [...form.allergens, value],
-                      })
-                    }
-                  >
-                    {name}
-                  </button>
-                );
-              })}
-            </div>
+            <AllergenChoice
+              value={form.allergens}
+              set={(allergens) => change({ allergens })}
+            />
             <Note tone="warn">
               We can only filter what kitchens list. A dish with no allergens
               listed may still contain one, so ask the kitchen if it matters.

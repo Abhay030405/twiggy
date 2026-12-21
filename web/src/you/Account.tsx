@@ -17,9 +17,10 @@ export function Account() {
   );
 }
 
-function SignIn() {
-  const { state, go, load, renew, say } = useTwiggy();
-  const [creating, create] = useState(false);
+/** During setup, the page moves on by itself once the account is ready. */
+export function SignIn({ inSetup }: { inSetup?: boolean }) {
+  const { state, go, load, renew, pause, say } = useTwiggy();
+  const [creating, create] = useState(!!inSetup);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -33,18 +34,30 @@ function SignIn() {
     setError("");
     try {
       const { city, diet, allergens, budget } = state.profile;
+      // The guest session ends here, so stop listening to it first.
+      pause();
+      let dropped = 0;
       if (creating)
         await api("signup", {
           credentials,
           profile: { city, diet, allergens, budget },
         });
-      else await api("login", credentials);
+      else
+        dropped = (await api<{ left_out: number }>("login", credentials))
+          .left_out;
       await load();
       renew();
-      say(creating ? "Account created." : "You’re signed in.");
-      go("browse");
+      say(
+        dropped
+          ? `You’re signed in. ${dropped} ${dropped === 1 ? "dish was" : "dishes were"} left out of your bag, because your saved preferences or city rule them out.`
+          : creating
+            ? "Account created."
+            : "You’re signed in.",
+      );
+      if (!inSetup) go("browse");
     } catch (e) {
       const { status, message } = e as ApiError;
+      renew();
       setError(
         status === 422
           ? "Check the email address, and use at least 10 characters for the password."
@@ -71,11 +84,17 @@ function SignIn() {
         {tab("Sign in", false)}
         {tab("Create account", true)}
       </div>
-      <h1 className="d1">{creating ? "Keep your preferences" : "Welcome back"}</h1>
+      <h1 className="d1">{inSetup
+          ? creating
+            ? "Create an account to order"
+            : "Sign in to order"
+          : creating
+            ? "Keep your preferences"
+            : "Welcome back"}</h1>
       <p className="lead">
         {creating
-          ? "We’ll save your city, diet and exclusions. You’ll start with a new bag."
-          : "Pick up with your saved preferences and bag."}
+          ? "Your bag and preferences come with you."
+          : "Your saved preferences apply, and dishes in your bag come with you."}
       </p>
       <form className="form" onSubmit={submit}>
         <label>
@@ -116,6 +135,7 @@ function SignIn() {
           style={{ justifyContent: "center" }}
           onClick={() => go("browse")}
         >
+          {/* Browsing and Genie never need an account. */}
           Keep browsing as a guest
         </button>
       </form>

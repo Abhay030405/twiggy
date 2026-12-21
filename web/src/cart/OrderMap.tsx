@@ -3,6 +3,7 @@ import type { Map as LeafletMap, Marker } from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useEffect, useRef, useState } from "react";
 import { api, type Route } from "../lib/api";
+import { tiles } from "../lib/map";
 import { useNow, useTwiggy } from "../order/store";
 import "./map.css";
 
@@ -67,12 +68,7 @@ export function OrderMap({ ids }: { ids: string[] }) {
         });
       made = L.map(box.current, { scrollWheelZoom: false });
       map.current = made;
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 18,
-        attribution:
-          '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-        referrerPolicy: "strict-origin-when-cross-origin",
-      }).addTo(made);
+      tiles(L).addTo(made);
       riders.current = {};
       for (const r of routes) {
         L.marker(r.kitchen, {

@@ -15,6 +15,19 @@ export type Dish = {
   rating: number;
 };
 export type Line = Dish & { quantity: number };
+export type Address = {
+  city: string;
+  line: string;
+  area: string;
+  pincode: string;
+  lat: number;
+  lng: number;
+};
+/** What is left to do before the server accepts an order. */
+export type Needs =
+  | "SIGN_IN_REQUIRED"
+  | "ADDRESS_REQUIRED"
+  | "PREFERENCES_REQUIRED";
 export type Profile = {
   city: string;
   diet: string;
@@ -27,6 +40,7 @@ export type Cart = {
   total: number;
   eta: number;
   over_budget: boolean;
+  deliver_to: string;
 };
 export type Quote = {
   confirmation_id: string;
@@ -80,6 +94,8 @@ export type GroupOrder = {
   total: number;
   eta: number;
   is_host: boolean;
+  /** Only the host receives this. */
+  deliver_to: string | null;
   expires_at: number;
   quote: Quote | null;
   order: null | { order_id: string; status: string; total: number };
@@ -93,6 +109,10 @@ export type ServerState = {
   orders?: Order[];
   group: GroupOrder | null;
   email: string | null;
+  address: Address | null;
+  needs: Needs | null;
+  /** Dishes in the bag that no longer fit the saved diet or allergies. */
+  conflicts: string[];
 };
 export type Kitchen = {
   id: string;
@@ -149,6 +169,9 @@ export type Reply = { message: string; action: string; table?: Table };
 const messages: Record<string, string> = {
   DIFFERENT_RESTAURANT: "That dish comes from another kitchen.",
   TOO_MANY_KITCHENS: "A bag can hold up to 3 kitchens.",
+  SIGN_IN_REQUIRED: "Sign in or create an account first.",
+  ADDRESS_REQUIRED: "Add your delivery address first.",
+  PREFERENCES_REQUIRED: "Confirm your diet and allergies first.",
   CART_CHANGED: "Your bag changed while you were deciding. Check it again.",
   PREVIEW_EXPIRED: "That price was held for 5 minutes and has run out.",
   TOO_LATE: "The kitchen has started, so this order can’t be cancelled now.",

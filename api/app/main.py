@@ -10,15 +10,15 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, TypeAdapter, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 from sqlalchemy import text
 
 from . import groups
 from .agent import Turn
 from .agent.stream import handle
 from .auth import Credentials, cookie, login, personal, register, revoke
-from .cart import cart, release, status
-from .catalog import centres, cities, restaurants
+from .cart import cart, missing, release, status
+from .catalog import centres, cities, nearby, restaurants, trip
 from .db import (
     create,
     email_of,
@@ -29,7 +29,7 @@ from .db import (
 from .db import history as chat_history
 from .events import listen, stream, tick
 from .mcp_server import actor, http, server, tools
-from .policy import normalize
+from .policy import normalize, violations
 
 
 @asynccontextmanager
@@ -50,6 +50,7 @@ async def lifespan(app):
 app = FastAPI(lifespan=lifespan)
 access = logging.getLogger("uvicorn.error")
 limits = defaultdict(deque)
+MAX_DISTANCE_KM = 20
 public = {"/api/eval/token", "/api/session", "/api/cities", "/api/signup", "/api/login"}
 
 
@@ -60,6 +61,19 @@ class Preferences(BaseModel):
     diet: Literal["veg", "jain", "nonveg", "eggetarian"] | None = None
     allergens: list[str] | None = None
     budget: int | None = Field(default=None, gt=0)
+    # True once the person has checked their diet and allergies.
+    confirmed: bool | None = None
+
+
+class Address(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    city: str
+    line: str = Field(min_length=2, max_length=120)
+    area: str = Field(min_length=2, max_length=80)
+    pincode: str = Field(pattern=r"^[1-9][0-9]{5}$")
+    lat: float = Field(ge=-90, le=90)
+    lng: float = Field(ge=-180, le=180)
 
 
 class Profile(BaseModel):
@@ -129,7 +143,7 @@ def health():
 @app.get("/readyz")
 def ready():
     with engine.connect() as conn:
-        conn.execute(text("SELECT event_seq FROM accounts LIMIT 1"))
+        conn.execute(text("SELECT event_seq, address, confirmed FROM accounts LIMIT 1"))
         conn.execute(
             text("SELECT conversation, fingerprint, checkpoint FROM turns LIMIT 0")
         )
@@ -155,20 +169,25 @@ def validated(profile):
 @app.post("/api/eval/token")
 @app.post("/api/session")
 def signup(profile: Profile, request: Request, response: Response):
-    token = create(validated(profile))
-    if request.url.path == "/api/session":
+    guest = request.url.path == "/api/session"
+    token = create(validated(profile), sandbox=not guest)
+    if guest:
         return cookie(response, token)
     return {"token": token}
 
 
 @app.post("/api/signup")
-def new_member(credentials: Credentials, profile: Profile, response: Response):
-    return cookie(response, register(credentials, validated(profile)))
+def new_member(
+    credentials: Credentials, profile: Profile, request: Request, response: Response
+):
+    guest = request.cookies.get("twiggy")
+    return cookie(response, register(credentials, validated(profile), guest))
 
 
 @app.post("/api/login")
-def sign_in(credentials: Credentials, response: Response):
-    return cookie(response, login(credentials))
+def sign_in(credentials: Credentials, request: Request, response: Response):
+    token, left_out = login(credentials, request.cookies.get("twiggy"))
+    return dict(cookie(response, token), left_out=left_out)
 
 
 @app.post("/api/logout")
@@ -187,8 +206,17 @@ def new_token(request: Request):
 
 def snapshot(s):
     latest = next(reversed(s["orders"].values()), None)
+    basket = cart(s)
     return dict(
-        cart=cart(s),
+        cart=basket,
+        address=s["address"],
+        needs=missing(s),
+        # Dishes added before the diet or allergies changed.
+        conflicts=[
+            d["id"]
+            for d in basket["lines"]
+            if violations(s["profile"], d, restaurants[d["restaurant_id"]])
+        ],
         profile=s["profile"],
         quote=s["quote"],
         order=status(latest) if latest else None,
@@ -221,17 +249,45 @@ def edit_profile(changes: Preferences, request: Request):
     if identity(request):
         raise HTTPException(403, "Edit preferences in the web app")
     wanted = {k: v for k, v in changes.model_dump().items() if v is not None}
+    confirmed = wanted.pop("confirmed", None)
 
     def apply(s):
         old = s["profile"]
         kept = {k: old[k] for k in Profile.model_fields}
         clean = validated(Profile(**{**kept, **wanted}))
         if clean["city"] != old["city"]:
-            s["cart"] = {}
+            s.update(cart={}, address=None)
+        if confirmed is not None:
+            s["confirmed"] = confirmed
         old.update(clean)
         release(old)
         s.update(version=s["version"] + 1, quote=None)
         return old
+
+    return transact(actor.get(), apply)
+
+
+@app.put("/api/address")
+def save_address(address: Address, request: Request):
+    if identity(request):
+        raise HTTPException(403, "Edit your address in the web app")
+    place = address.model_dump()
+    city = next((c for c in cities if c.lower() == place["city"].lower()), None)
+    if not city:
+        raise HTTPException(422, "Choose a city we deliver in")
+    centre = dict(zip(("lat", "lng"), centres[city]))
+    if trip(place["lat"], place["lng"], centre)[0] > MAX_DISTANCE_KM:
+        raise HTTPException(422, f"That pin is too far from {city}. Move it closer.")
+
+    def apply(s):
+        if not s["member"]:
+            return {"code": "SIGN_IN_REQUIRED"}
+        if city != s["profile"]["city"]:
+            s["cart"] = {}
+            s["profile"]["city"] = city
+        # Delivery times change with the address, so any held price is dropped.
+        s.update(address=dict(place, city=city), version=s["version"] + 1, quote=None)
+        return s["address"]
 
     return transact(actor.get(), apply)
 
@@ -317,8 +373,10 @@ def search(
 @app.get("/api/kitchens")
 def kitchens():
     """Every kitchen in the caller's city, nearest first."""
-    city = transact(actor.get(), lambda s: s["profile"]["city"], False)
-    rows = [r for r in restaurants.values() if r["city"] == city]
+    city, address = transact(
+        actor.get(), lambda s: (s["profile"]["city"], s["address"]), False
+    )
+    rows = [r for r in nearby(address)[0].values() if r["city"] == city]
     rows.sort(key=lambda r: (not r["is_open"], r["distance_km"]))
     fields = "id", "name", "cuisine", "rating", "distance_km", "is_open", "open_hours"
     return {"kitchens": [{k: r[k] for k in fields} for r in rows]}
@@ -374,16 +432,18 @@ def tracking(order_id: str):
 @app.get("/api/orders/{order_id}/map")
 def delivery_map(order_id: str):
     """Where a delivery starts and ends, and when the simulated rider travels."""
-    o = validated_command("track_order", {"order_id": order_id})
-    if "code" in o:
+    o = transact(actor.get(), lambda s: s["orders"].get(order_id), False)
+    if not o:
         raise HTTPException(404)
+    o = status(o)
     venue = restaurants[o["lines"][0]["restaurant_id"]]
     return dict(
         order_id=o["order_id"],
         restaurant=venue["name"],
         kitchen=[venue["lat"], venue["lng"]],
-        home=centres[venue["city"]],
-        distance_km=venue["distance_km"],
+        # The address at the time of the order, not the current one.
+        home=o.get("home") or centres[venue["city"]],
+        distance_km=o["eta_breakdown"]["distance_km"],
         leaves=o["timeline"]["OUT_FOR_DELIVERY"],
         arrives=o["timeline"]["DELIVERED"],
         cancelled=o["status"] == "CANCELLED",

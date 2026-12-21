@@ -1,26 +1,29 @@
 // Two people share a group order in separate browser sessions.
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
+const { member } = require("./member.cjs");
 const url = process.env.BASE_URL || "http://127.0.0.1:8080";
 
 (async () => {
   const browser = await chromium.launch();
   try {
     const errors = [];
-    async function person(path) {
+    async function person(path, joined = false) {
       const context = await browser.newContext({
         viewport: { width: 1280, height: 900 },
       });
       const p = await context.newPage();
       p.setDefaultTimeout(8000);
       p.on("pageerror", (e) => errors.push(e.message));
+      if (joined) await member(context.request, url);
       await p.goto(url + path);
       return p;
     }
     const press = (p, name) => p.getByRole("button", { name }).click();
-    const host = await person("/order/#/group");
+    const host = await person("/order/#/group", true);
     await host.getByLabel("Your name").fill("Asha");
     await press(host, "Start a group order");
+    await host.getByText("Flat 4, Lake View", { exact: false }).waitFor();
     const code = (await host.locator("p.code").innerText()).trim();
 
     // Links sent before the app moved to /order/ still work.
@@ -30,6 +33,8 @@ const url = process.env.BASE_URL || "http://127.0.0.1:8080";
     assert(!guest.url().includes(code));
     await press(guest, "Join group");
     await guest.getByText("Ravi (you)").waitFor();
+    // Friends join without an account and never see the host’s address.
+    assert.equal(await guest.getByText("Lake View").count(), 0);
     // The host sees the new member without reloading.
     await host.getByText("Ravi", { exact: true }).waitFor();
 

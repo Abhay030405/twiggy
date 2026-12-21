@@ -1,5 +1,6 @@
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
+const { member } = require("./member.cjs");
 const url = process.env.BASE_URL || "http://127.0.0.1:8080";
 (async () => {
   const browser = await chromium.launch();
@@ -45,6 +46,7 @@ const url = process.env.BASE_URL || "http://127.0.0.1:8080";
     await p.locator('button[aria-label="Send"]:enabled').waitFor();
   };
   try {
+    await member(p.context().request, url);
     await p.goto(url + "/order/#/genie");
     await button(/Read replies aloud/).click();
     await send("order kadai paneer");

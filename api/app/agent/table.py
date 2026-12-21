@@ -8,7 +8,7 @@ import asyncio
 import re
 
 from ..cart import release
-from ..catalog import dishes, restaurants
+from ..catalog import dishes, nearby, restaurants
 from ..db import transact
 from ..policy import normalize, violations
 
@@ -257,11 +257,11 @@ async def suggest(call, asks):
     return (pick[0] if pick else None), others
 
 
-def left_out(asks, profile):
+def left_out(asks, profile, menu):
     """Best nearby dish that met everything except an exclusion."""
     best = None
     unfiltered = dict(profile, allergens=[])
-    for d in dishes.values():
+    for d in menu.values():
         if best and d["rating"] <= best["rating"]:
             continue
         if violations(unfiltered, d, restaurants[d["restaurant_id"]]):
@@ -512,7 +512,8 @@ async def respond(call, token, text, focus, reply, parse):
         )
 
     pick, others = await suggest(call, asks)
-    dropped = left_out(asks, profile)
+    address = await asyncio.to_thread(transact, token, lambda s: s["address"], False)
+    dropped = left_out(asks, profile, nearby(address)[1])
     if not pick and not dropped:
         dropped = forbidden(asks)
     blocked = [

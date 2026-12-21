@@ -6,9 +6,15 @@ import { turn } from "../lib/turn";
 import { useNow, useTwiggy } from "../order/store";
 import { Note, Picture, Stepper } from "../ui/parts";
 
+const setup = {
+  SIGN_IN_REQUIRED: "Sign in to order",
+  ADDRESS_REQUIRED: "Add your address",
+  PREFERENCES_REQUIRED: "Confirm diet and allergies",
+};
+
 export function Checkout() {
   const { state, go, run, commit, load, say } = useTwiggy();
-  const { cart, quote, profile } = state;
+  const { cart, quote, needs, conflicts } = state;
   const { lines, total, eta } = cart;
   const [busy, setBusy] = useState(false);
   const now = useNow(1000);
@@ -19,9 +25,9 @@ export function Checkout() {
   const hold = () =>
     run(async () => commit({ quote: await api<Quote>("previews", {}) }));
   useEffect(() => {
-    if (lines.length && !fresh && !busy) hold();
+    if (lines.length && !conflicts.length && !fresh && !busy) hold();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [contents, fresh]);
+  }, [contents, fresh, conflicts.length]);
 
   if (!lines.length)
     return (
@@ -133,7 +139,16 @@ export function Checkout() {
             <div className="row between top">
               <dt className="soft">Deliver to</dt>
               <dd className="b" style={{ textAlign: "right" }}>
-                {profile.city} centre
+                {cart.deliver_to}
+                {state.address && (
+                  <button
+                    className="link"
+                    style={{ marginLeft: "auto" }}
+                    onClick={() => go("setup", "address")}
+                  >
+                    Change
+                  </button>
+                )}
               </dd>
             </div>
             <div className="row between">
@@ -153,7 +168,31 @@ export function Checkout() {
             <span className="t1">To pay</span>
             <strong className="d2 num">{inr(total)}</strong>
           </div>
-          {second ? (
+          {!!conflicts.length && (
+            <Note tone="red">
+              {lines
+                .filter((d) => conflicts.includes(d.id))
+                .map((d) => d.name)
+                .join(" and ")}{" "}
+              no longer {conflicts.length === 1 ? "fits" : "fit"} your saved
+              preferences. Remove {conflicts.length === 1 ? "it" : "them"} to
+              order.
+            </Note>
+          )}
+          {needs ? (
+            <div className="col g16">
+              <button
+                className="btn big full"
+                onClick={() => go("setup", "checkout")}
+              >
+                {setup[needs]}
+              </button>
+              <p className="sm soft">
+                You need an account, a delivery address and your diet and
+                allergies before the first order. Your bag stays as it is.
+              </p>
+            </div>
+          ) : second ? (
             <div className="col g16" style={{ animation: "linein .4s" }}>
               <Note tone="red">
                 <b className="b">This order is {inr(quote.total)}.</b> Orders over

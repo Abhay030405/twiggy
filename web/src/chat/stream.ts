@@ -14,6 +14,8 @@ export type Answer = Reply & {
   order?: Order;
   plan?: MealPlan;
   /** Set when a dish comes from another kitchen and Genie asks what to do. */
+  /** Set when something must be finished before Genie can place the order. */
+  setup?: import("../lib/api").Needs;
   clash?: { dish_id: string; quantity: number; restaurant: string };
   choice?: { ids: string[]; version: number };
 };

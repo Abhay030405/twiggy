@@ -81,6 +81,12 @@ accounts = Table(
     Column("profile", JSON, nullable=False),
     Column("version", Integer, nullable=False, server_default="0"),
     Column("event_seq", BigInteger, nullable=False, server_default="0"),
+    # Kept out of the profile, which tools and suggestions read.
+    Column("address", JSON(none_as_null=True)),
+    # The person has checked their diet and allergies.
+    Column("confirmed", Boolean, nullable=False, server_default="false"),
+    # Test identities order without signing in. Nothing else may.
+    Column("sandbox", Boolean, nullable=False, server_default="false"),
 )
 members = Table(
     "members",
@@ -241,10 +247,10 @@ def issue(conn, owner):
     return token
 
 
-def create(profile, member=None):
+def create(profile, member=None, sandbox=False):
     owner = secrets.token_hex(32)
     with engine.begin() as conn:
-        conn.execute(insert(accounts).values(key=owner, profile=profile))
+        conn.execute(insert(accounts).values(key=owner, profile=profile, sandbox=sandbox))
         if member:
             conn.execute(insert(members).values(owner=owner, **member))
         return issue(conn, owner)
@@ -312,6 +318,11 @@ def load(conn, owner, lock):
         orders=placed,
         quote=quote,
         seq=account.event_seq,
+        address=account.address,
+        confirmed=account.confirmed,
+        sandbox=account.sandbox,
+        member=conn.scalar(select(members.c.email).where(members.c.owner == owner))
+        is not None,
     )
 
 
@@ -360,11 +371,12 @@ def insert_order(conn, owner, order):
 
 def save(conn, owner, old, new):
     changes = []
-    if (old["profile"], old["version"]) != (new["profile"], new["version"]):
+    fields = "profile", "version", "address", "confirmed"
+    if any(old[k] != new[k] for k in fields):
         conn.execute(
             update(accounts)
             .where(accounts.c.key == owner)
-            .values(profile=new["profile"], version=new["version"])
+            .values({k: new[k] for k in fields})
         )
     if list(old["cart"].items()) != list(new["cart"].items()):
         conn.execute(delete(carts).where(carts.c.owner == owner))

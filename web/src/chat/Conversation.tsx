@@ -139,6 +139,7 @@ function Timeline({ order }: { order: Delivery }) {
 
 export function Conversation({ chat }: { chat: Chat }) {
   const { messages, thinking, retry, calls, partial, say } = chat;
+  const { go } = useTwiggy();
   return (
     <>
       {messages.map((m, i) => (
@@ -170,6 +171,11 @@ export function Conversation({ chat }: { chat: Chat }) {
             deliveries(m.answer.order).map((o) => (
               <Timeline key={o.order_id} order={o} />
             ))}
+          {m.answer?.setup && i === messages.length - 1 && !thinking && (
+            <button className="btn" onClick={() => go("setup", "genie")}>
+              Continue
+            </button>
+          )}
           {m.answer?.clash && i === messages.length - 1 && !thinking && (
             <div className="row wrap g16">
               <button className="link" onClick={() => say("Order from both")}>

@@ -3,6 +3,7 @@
 import re
 import time
 
+from ..cart import missing
 from ..db import history, transact
 
 YES = {
@@ -66,6 +67,8 @@ def approve(token, turn, lease, decline):
         if decline:
             s["quote"] = None
             return None
+        if need := missing(s):
+            return dict(setup=need)
         if q["requires_high_value_ack"]:
             if not q.get("first_yes"):
                 q["first_yes"] = turn.turn_id

@@ -9,8 +9,8 @@ import time
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, insert, select, update
 
-from ..cart import offsets, status
-from ..catalog import dishes, restaurants
+from ..cart import destination, missing, offsets, status
+from ..catalog import dishes, nearby, restaurants
 from ..db import (
     accounts,
     authenticate,
@@ -110,12 +110,13 @@ def view(conn, group, viewer):
             )
         )
     lines = [d for m in members for d in m["lines"]]
-    venue = restaurants.get(group.restaurant_id, {})
+    host = load(conn, group.host, False)
+    venue = nearby(host["address"])[0].get(group.restaurant_id, {})
     prep = max((d["prep_minutes"] for d in lines), default=0)
     travel = venue.get("travel", 0) if lines else 0
     order = None
     if group.order_id:
-        placed = status(load(conn, group.host, False)["orders"][group.order_id])
+        placed = status(host["orders"][group.order_id])
         order = {k: placed[k] for k in ("order_id", "status", "total", "eta")}
     return dict(
         id=group.id,
@@ -133,6 +134,8 @@ def view(conn, group, viewer):
             prep=prep, travel=travel, distance_km=venue.get("distance_km", 0)
         ),
         is_host=viewer == group.host,
+        # Friends who join by link never see the host's address.
+        deliver_to=destination(host) if viewer == group.host else None,
         quote=group.quote if viewer == group.host else None,
         order=order,
     )
@@ -180,7 +183,10 @@ def create(token, name):
     with engine.begin() as conn:
         owner = authenticate(conn, token)
         # The account lock serializes simultaneous create and join calls.
-        profile = load(conn, owner, True)["profile"]
+        host = load(conn, owner, True)
+        if need := missing(host):
+            return {"code": need}
+        profile = host["profile"]
         if busy(conn, owner):
             return {"code": "ALREADY_IN_GROUP"}
         now = time.time()
@@ -310,7 +316,12 @@ def leave(token):
     return command(token, apply)
 
 
-def problem(basket):
+def problem(conn, group, basket):
+    host = load(conn, group.host, False)
+    if need := missing(host):
+        return {"code": need}
+    if host["profile"]["city"] != group.city:
+        return {"code": "DIFFERENT_CITY", "city": group.city}
     if basket["status"] != "locked":
         return {"code": "LOCK_FIRST"}
     if not basket["total"]:
@@ -326,13 +337,14 @@ def preview(token):
         if owner != group.host:
             return {"code": "HOST_ONLY"}
         basket = view(conn, group, owner)
-        if issue := problem(basket):
+        if issue := problem(conn, group, basket):
             return issue
         quote = dict(
             confirmation_id="cnf_" + secrets.token_hex(16),
             version=group.version,
             total=basket["total"],
             eta=basket["eta"],
+            deliver_to=basket["deliver_to"],
             expires_at=time.time() + 300,
             requires_high_value_ack=basket["total"] > 2000,
         )
@@ -355,9 +367,10 @@ def place(token, confirmation_id, acknowledge_high_value=False):
         if quote["expires_at"] <= time.time():
             return {"code": "PREVIEW_EXPIRED"}
         basket = view(conn, group, owner)
-        if issue := problem(basket):
+        if issue := problem(conn, group, basket):
             return issue
-        if any(quote[k] != basket[k] for k in ("version", "total", "eta")):
+        held = "version", "total", "eta", "deliver_to"
+        if any(quote.get(k) != basket[k] for k in held):
             return {"code": "CART_CHANGED"}
         if basket["total"] > 2000 and not acknowledge_high_value:
             return {"code": "CONFIRM_AGAIN", "total": basket["total"]}
@@ -376,9 +389,11 @@ def place(token, confirmation_id, acknowledge_high_value=False):
                 dict(name=m["name"], subtotal=m["subtotal"]) for m in basket["members"]
             ],
             eta_breakdown=basket["eta_breakdown"],
-            deliver_to=group.city + " centre",
+            deliver_to=basket["deliver_to"],
             timeline={k: now + v for k, v in offsets(basket).items()},
         )
+        if a := load(conn, owner, False)["address"]:
+            order["home"] = [a["lat"], a["lng"]]
         insert_order(conn, owner, order)
         emit(
             conn,

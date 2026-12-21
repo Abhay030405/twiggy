@@ -4,7 +4,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
-from ..catalog import dishes, restaurants
+from ..catalog import nearby
 from ..policy import violations
 
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -14,7 +14,25 @@ if SPEED <= 0:
     raise ValueError("SIM_SPEED must be positive")
 
 
+def missing(s):
+    """What this person still has to do before they can place an order."""
+    if s["sandbox"]:
+        return None
+    if not s["member"]:
+        return "SIGN_IN_REQUIRED"
+    if not s["address"]:
+        return "ADDRESS_REQUIRED"
+    return None if s["confirmed"] else "PREFERENCES_REQUIRED"
+
+
+def destination(s):
+    if a := s["address"]:
+        return f"{a['line']}, {a['area']}, {a['city']} {a['pincode']}"
+    return s["profile"]["city"] + " centre" if s["sandbox"] else "No address yet"
+
+
 def cart(s):
+    restaurants, dishes = nearby(s["address"])
     lines = [dict(dishes[k], quantity=q) for k, q in s["cart"].items()]
     total = sum(d["price"] * d["quantity"] for d in lines)
     kitchens = []
@@ -43,7 +61,7 @@ def cart(s):
         eta_breakdown={k: last.get(k, 0) for k in ("prep", "travel", "distance_km")},
         kitchens=kitchens,
         over_budget=total > s["profile"]["budget"],
-        deliver_to=s["profile"]["city"] + " centre",
+        deliver_to=destination(s),
     )
 
 
@@ -108,6 +126,7 @@ def spending(s):
 
 def run(s, tool, a):
     p = s["profile"]
+    restaurants, dishes = nearby(s["address"])
     if tool == "get_profile":
         return p
     if tool == "view_cart":
@@ -294,6 +313,8 @@ def run(s, tool, a):
         for o in s["orders"].values():
             if o["confirmation_id"] == a.confirmation_id:
                 return status(o)
+        if need := missing(s):
+            return {"code": need}
         quote = s["quote"]
         if not quote or quote["confirmation_id"] != a.confirmation_id:
             return {"code": "CART_CHANGED"}
@@ -344,6 +365,8 @@ def run(s, tool, a):
             }
         )
     for order in placed:
+        if a := s["address"]:
+            order["home"] = [a["lat"], a["lng"]]
         if len(placed) > 1:
             order["also"] = [
                 dict(

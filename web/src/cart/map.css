@@ -55,3 +55,16 @@
     height: 260px;
   }
 }
+.pinBox {
+  position: relative;
+}
+.pinMark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  /* The tip of the pin marks the spot. */
+  transform: translate(-50%, -92%);
+  font-size: 38px;
+  line-height: 1;
+  pointer-events: none;
+}

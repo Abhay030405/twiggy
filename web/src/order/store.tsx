@@ -29,7 +29,8 @@ export type Screen =
   | "group"
   | "prefs"
   | "orders"
-  | "account";
+  | "account"
+  | "setup";
 type Route = { screen: Screen; id: string };
 const screens = [
   "browse",
@@ -41,6 +42,7 @@ const screens = [
   "prefs",
   "orders",
   "account",
+  "setup",
 ];
 
 export type Filters = {
@@ -436,6 +438,8 @@ function useStore(landing: boolean) {
     updates,
     streamRevision,
     renew: () => renew((n) => n + 1),
+    /** Stop following this session, before it is replaced. */
+    pause: () => renew(0),
   };
 }
 

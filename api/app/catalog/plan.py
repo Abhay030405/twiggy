@@ -8,7 +8,7 @@ import re
 
 from ..cart import release
 from ..policy import normalize, violations
-from . import dishes, restaurants
+from . import nearby, restaurants
 
 
 SIDES = {"Jeera Rice"}
@@ -18,8 +18,9 @@ def base(dish):
     return re.sub(r"\s*\(.*\)", "", dish["name"])
 
 
-def compare(profile, dish_id):
+def compare(profile, dish_id, address=None):
     """Find the same dish, in the same size, at other kitchens in the city."""
+    _, dishes = nearby(address)
     dish = dishes.get(dish_id.upper())
     if not dish:
         return {"code": "NOT_FOUND"}
@@ -76,7 +77,16 @@ def choose(menu, people, budget, query):
     return dict(picks=picks, total=spent)
 
 
-def plan(profile, people, query="", budget=999999, minutes=999, spice=(0, 5)):
+def plan(
+    profile,
+    people,
+    query="",
+    budget=999999,
+    minutes=999,
+    spice=(0, 5),
+    address=None,
+):
+    _, dishes = nearby(address)
     host = dict(profile)
     release(host)
     query = query.strip().lower()

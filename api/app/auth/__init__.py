@@ -1,14 +1,28 @@
+import copy
 import hashlib
 import hmac
 import os
 import secrets
+from types import SimpleNamespace
 
 from fastapi import HTTPException, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from ..db import create, digest, engine, issue, members, sessions
+from ..cart import release, run
+from ..db import (
+    accounts,
+    authenticate,
+    create,
+    digest,
+    engine,
+    issue,
+    load,
+    members,
+    save,
+    sessions,
+)
 
 
 class Credentials(BaseModel):
@@ -35,20 +49,57 @@ def cookie(response: Response, token):
     return {"signed_in": True}
 
 
-def register(credentials, profile):
+def guest_of(conn, token):
+    """The guest account behind a browser cookie, or None."""
     try:
-        return create(
-            profile,
-            dict(
-                email=credentials.email.lower(),
-                password=encode(credentials.password, secrets.token_hex(16)),
-            ),
-        )
+        owner = authenticate(conn, token or "")
+    except HTTPException:
+        return None
+    member = conn.scalar(select(members.c.email).where(members.c.owner == owner))
+    return None if member else owner
+
+
+def register(credentials, profile, token=None):
+    """Create an account. A guest keeps their bag, preferences and group."""
+    member = dict(
+        email=credentials.email.lower(),
+        password=encode(credentials.password, secrets.token_hex(16)),
+    )
+    try:
+        with engine.begin() as conn:
+            if owner := guest_of(conn, token):
+                conn.execute(members.insert().values(owner=owner, **member))
+                conn.execute(
+                    accounts.update()
+                    .where(accounts.c.key == owner)
+                    .values(sandbox=False)
+                )
+                # Anyone who copied the guest session must not inherit the account.
+                conn.execute(sessions.delete().where(sessions.c.owner == owner))
+                return issue(conn, owner)
+        return create(profile, member)
     except IntegrityError:
         raise HTTPException(409, "This email is unavailable")
 
 
-def login(credentials):
+def carry_bag(conn, guest, owner):
+    """Move a guest's bag into their account, under the account's own rules."""
+    old = {k: load(conn, k, True) for k in sorted((guest, owner))}
+    bag, account = old[guest]["cart"], old[owner]
+    if not bag:
+        return 0
+    draft = dict(copy.deepcopy(account), cart={})
+    release(draft["profile"])
+    for dish_id, quantity in bag.items():
+        item = dict(dish_id=dish_id, quantity=quantity, separate_kitchen=True)
+        run(draft, "add_to_cart", SimpleNamespace(**item))
+    if draft["cart"]:
+        draft.update(version=account["version"] + 1, quote=None)
+        save(conn, owner, account, draft)
+    return len(bag) - len(draft["cart"])
+
+
+def login(credentials, token=None):
     with engine.connect() as conn:
         member = conn.execute(
             select(members).where(members.c.email == credentials.email.lower())
@@ -58,7 +109,11 @@ def login(credentials):
     if not member or not hmac.compare_digest(encoded, member.password):
         raise HTTPException(401, "Invalid credentials")
     with engine.begin() as conn:
-        return issue(conn, member.owner)
+        left_out = 0
+        if guest := guest_of(conn, token):
+            left_out = carry_bag(conn, guest, member.owner)
+            conn.execute(sessions.delete().where(sessions.c.owner == guest))
+        return issue(conn, member.owner), left_out
 
 
 def revoke(token):

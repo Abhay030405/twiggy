@@ -18,6 +18,7 @@ import { Mark, Wordmark } from "../ui/Logo";
 import { Account } from "../you/Account";
 import { Orders } from "../you/Orders";
 import { Prefs } from "../you/Prefs";
+import { Setup } from "../you/Setup";
 import { Browse } from "./Browse";
 import { Kitchen } from "./Kitchen";
 import { StoreProvider, useTwiggy } from "./store";
@@ -61,11 +62,16 @@ function Shell() {
             </a>
             <button
               className="navb"
-              aria-label={"Delivering to " + (state?.profile.city ?? "")}
+              aria-label={
+                "Delivering to " +
+                (state?.address?.area ?? state?.profile.city ?? "")
+              }
               onClick={() => go("prefs")}
             >
               <Pin />
-              <span>{state?.profile.city ?? "Bengaluru"}</span>
+              <span>
+                {state?.address?.area ?? state?.profile.city ?? "Bengaluru"}
+              </span>
             </button>
           </div>
           <nav className="switch" aria-label="Ways to order">
@@ -167,6 +173,8 @@ function Page() {
       return <Prefs />;
     case "orders":
       return <Orders />;
+    case "setup":
+      return <Setup />;
     default:
       return <Account />;
   }

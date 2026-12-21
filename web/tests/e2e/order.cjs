@@ -1,6 +1,7 @@
 // One person orders through Browse and Genie, against the real API.
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
+const { member } = require("./member.cjs");
 const url = process.env.BASE_URL || "http://127.0.0.1:8080";
 
 (async () => {
@@ -33,6 +34,7 @@ const url = process.env.BASE_URL || "http://127.0.0.1:8080";
     const bag = p.getByRole("dialog", { name: "Your bag" });
 
     // The landing page leads to both ways of ordering.
+    await member(context.request, url);
     await p.goto(url);
     await p.getByRole("link", { name: "Browse food" }).click();
     await p.locator(".grid .food").first().waitFor();
@@ -163,6 +165,7 @@ const url = process.env.BASE_URL || "http://127.0.0.1:8080";
       "prefs",
       "orders",
       "account",
+      "setup/address",
     ]) {
       await p.goto(`${url}/order/#/${screen}`);
       await p.reload();

@@ -74,6 +74,10 @@ def execute(name, args):
     return result
 
 
+def address():
+    return transact(actor.get(), lambda s: s["address"], False)
+
+
 @tool
 def replace_cart_item(
     source_dish_id: str, replacement_dish_id: str, expected_version: int
@@ -130,7 +134,8 @@ def plan_meal(
     from ..catalog.plan import plan
 
     profile = execute("get_profile", {})
-    return plan(profile, people, query, max_total, max_minutes, (spice_min, spice_max))
+    spice = spice_min, spice_max
+    return plan(profile, people, query, max_total, max_minutes, spice, address())
 
 
 @tool
@@ -138,7 +143,7 @@ def compare_prices(dish_id: str) -> out.ComparisonResult:
     """Find the same dish and size at other open kitchens in your city, cheapest first."""
     from ..catalog.plan import compare
 
-    return compare(execute("get_profile", {}), dish_id)
+    return compare(execute("get_profile", {}), dish_id, address())
 
 
 @tool
@@ -210,7 +215,9 @@ def preview_order() -> out.PreviewResult:
 def place_order(
     confirmation_id: str, acknowledge_high_value: bool = False
 ) -> out.PlacementResult:
-    """Place only after consent to this exact quote. Acknowledge only after a second yes above ₹2,000."""
+    """Place only after consent to this exact quote. Acknowledge only after a second yes
+    above ₹2,000. SIGN_IN_REQUIRED, ADDRESS_REQUIRED and PREFERENCES_REQUIRED mean the
+    user must finish that step in the Twiggy web app first."""
     return execute("place_order", locals())
 
 

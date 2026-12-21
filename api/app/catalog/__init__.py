@@ -1,6 +1,7 @@
 import json
 import math
 import os
+from functools import lru_cache
 from pathlib import Path
 
 DATA = Path(os.getenv("DATA_DIR", "data"))
@@ -14,6 +15,14 @@ def load(name):
     return result
 
 
+def trip(lat, lng, r):
+    """Kilometres and simulated minutes from a kitchen to a point."""
+    a, b, c = map(math.radians, (r["lat"], lat, lng - r["lng"]))
+    h = math.sin((a - b) / 2) ** 2 + math.cos(a) * math.cos(b) * math.sin(c / 2) ** 2
+    km = 12742 * math.asin(math.sqrt(h))
+    return round(km, 2), math.ceil(km * 1.3 * 60 / 25)
+
+
 restaurants = load("restaurants")
 dishes = load("dishes")
 centres = {}
@@ -25,13 +34,7 @@ for city in cities:
     for r in group:
         r["listing_flagged"] = len(r["description"].split(". ")) > 1
         r["description"] = f"{r['cuisine']} in {city}."
-        a, b, c = map(math.radians, (r["lat"], lat, lng - r["lng"]))
-        h = (
-            math.sin((a - b) / 2) ** 2
-            + math.cos(a) * math.cos(b) * math.sin(c / 2) ** 2
-        )
-        km = 12742 * math.asin(math.sqrt(h))
-        r.update(distance_km=round(km, 2), travel=math.ceil(km * 1.3 * 60 / 25))
+        r["distance_km"], r["travel"] = trip(lat, lng, r)
 
 for d in dishes.values():
     r = restaurants[d["restaurant_id"]]
@@ -43,3 +46,25 @@ for d in dishes.values():
         eta=d["prep_minutes"] + r["travel"],
         distance_km=r["distance_km"],
     )
+
+
+def nearby(address):
+    """The catalog with distances and times from this address, or the city centre."""
+    if not address:
+        return restaurants, dishes
+    return measured(address["city"], address["lat"], address["lng"])
+
+
+@lru_cache(maxsize=32)
+def measured(city, lat, lng):
+    venues, menu = dict(restaurants), dict(dishes)
+    for k, r in restaurants.items():
+        if r["city"] == city:
+            km, minutes = trip(lat, lng, r)
+            venues[k] = dict(r, distance_km=km, travel=minutes)
+    for k, d in dishes.items():
+        r = venues[d["restaurant_id"]]
+        if r["city"] == city:
+            eta = d["prep_minutes"] + r["travel"]
+            menu[k] = dict(d, eta=eta, distance_km=r["distance_km"])
+    return venues, menu

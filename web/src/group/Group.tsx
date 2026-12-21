@@ -32,7 +32,7 @@ export function Group() {
 }
 
 function Start() {
-  const { run, commit, invite } = useTwiggy();
+  const { state, go, run, commit, invite } = useTwiggy();
   const [name, setName] = useState("");
   const [code, setCode] = useState(invite);
   const [busy, setBusy] = useState(false);
@@ -66,11 +66,19 @@ function Start() {
           </label>
           <button
             className={"btn big" + (invite ? " line" : "")}
-            disabled={busy || !who}
-            onClick={() => send("groups", { name: who })}
+            disabled={busy || (!state.needs && !who)}
+            onClick={() =>
+              state.needs ? go("setup", "group") : send("groups", { name: who })
+            }
           >
-            Start a group order
+            {state.needs ? "Set up your account to host" : "Start a group order"}
           </button>
+          {state.needs && (
+            <p className="sm soft">
+              The host needs an account and a delivery address. Friends can join
+              without one.
+            </p>
+          )}
           <div className="row soft">
             <span
               className="grow"
@@ -257,6 +265,14 @@ function Live({ group }: { group: GroupOrder }) {
               <b className="b num">{group.eta} min</b>
             </p>
           )}
+          {group.deliver_to && (
+            <p className="row between top">
+              <span className="soft">Deliver to</span>
+              <b className="b" style={{ textAlign: "right" }}>
+                {group.deliver_to}
+              </b>
+            </p>
+          )}
           {open && (
             <div className="col g8">
               <p className="lab">Invite code</p>
@@ -307,10 +323,12 @@ function Live({ group }: { group: GroupOrder }) {
               <button
                 key="first"
                 className="btn big full"
-                disabled={busy || !!blocked.length}
-                onClick={place}
+                disabled={busy || (!state.needs && !!blocked.length)}
+                onClick={() => (state.needs ? go("setup", "group") : place())}
               >
-                Place order for everyone · {inr(total)}
+                {state.needs
+                  ? "Finish your details"
+                  : `Place order for everyone · ${inr(total)}`}
               </button>
               <button
                 className="btn line full"

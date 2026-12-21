@@ -181,6 +181,7 @@ class Group(Record):
     eta: int
     eta_breakdown: Breakdown
     is_host: bool
+    deliver_to: str | None = None
     quote: None
     order: None
 
@@ -260,10 +261,17 @@ class ReviewError(Record):
     code: Literal["CART_CHANGED", "EMPTY_CART", "BLOCKED"]
 
 
+# The person finishes these in the web app. No tool can.
+Setup = Literal["SIGN_IN_REQUIRED", "ADDRESS_REQUIRED", "PREFERENCES_REQUIRED"]
+
+
 class PlacementError(Record):
-    code: Literal[
-        "CART_CHANGED", "EMPTY_CART", "BLOCKED", "PREVIEW_EXPIRED", "CONFIRM_AGAIN"
-    ]
+    code: (
+        Literal[
+            "CART_CHANGED", "EMPTY_CART", "BLOCKED", "PREVIEW_EXPIRED", "CONFIRM_AGAIN"
+        ]
+        | Setup
+    )
 
 
 class CancelError(Record):
@@ -271,7 +279,7 @@ class CancelError(Record):
 
 
 class GroupError(Record):
-    code: Literal["ALREADY_IN_GROUP"]
+    code: Literal["ALREADY_IN_GROUP"] | Setup
 
 
 class Result(RootModel):

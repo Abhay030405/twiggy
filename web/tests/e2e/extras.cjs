@@ -1,5 +1,6 @@
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
+const { member } = require("./member.cjs");
 const url = process.env.BASE_URL || "http://127.0.0.1:8080";
 (async () => {
   const browser = await chromium.launch();
@@ -39,6 +40,7 @@ const url = process.env.BASE_URL || "http://127.0.0.1:8080";
   };
   try {
     // One meal for people with different diets.
+    await member(context.request, url);
     await p.goto(url + "/order/#/genie");
     await button(/Plan one meal for everyone/).click();
     await shot("x1-start");

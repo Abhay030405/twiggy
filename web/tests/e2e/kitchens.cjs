@@ -1,5 +1,6 @@
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
+const { member } = require("./member.cjs");
 const url = process.env.BASE_URL || "http://127.0.0.1:8080";
 (async () => {
   const browser = await chromium.launch();
@@ -21,6 +22,7 @@ const url = process.env.BASE_URL || "http://127.0.0.1:8080";
   const get = async (path) =>
     (await context.request.get(`${url}/api/${path}`, { headers })).json();
   try {
+    await member(context.request, url);
     await p.goto(url + "/order/");
     await p.locator(".food,.menu li").first().waitFor();
     const { dishes } = await post("tools/search_restaurants", { limit: 50 });

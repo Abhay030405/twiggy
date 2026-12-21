@@ -103,6 +103,16 @@ def tighten(s, excluded, limits):
     return p
 
 
+SETUP = {
+    "SIGN_IN_REQUIRED": "Please sign in or create an account before I place this. "
+    "Nothing has been ordered, and your bag stays as it is.",
+    "ADDRESS_REQUIRED": "I need your delivery address before I place this. "
+    "Nothing has been ordered, and your bag stays as it is.",
+    "PREFERENCES_REQUIRED": "Please confirm your diet and allergies before I place "
+    "this. Nothing has been ordered, and your bag stays as it is.",
+}
+
+
 def named_dish(text):
     """Find the longest catalog dish or known craving in the request."""
     words = re.sub(r"biryanis\b", "biryani", text)
@@ -293,6 +303,8 @@ async def chat(app, token, turn, emit=lambda *_: None, lease=None, checkpoint=No
                 return reply(
                     "Please review a fresh preview before confirming.", "clarify"
                 )
+            if "setup" in decision:
+                return reply(SETUP[decision["setup"]], "setup", setup=decision["setup"])
             if "again" in decision:
                 q = decision["again"]
                 return reply(
