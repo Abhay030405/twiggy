@@ -75,6 +75,15 @@ Rehearse backup, restore and the production database roles. The drill reads the 
 docker compose --profile ops run --rm drill
 ```
 
+### Outside-agent rehearsal
+
+[The rehearsal](evals/mcp_agent.py) discovers tools over MCP and checks PostgreSQL after every attempt. Only the simulated user driver can submit a preview. The offline checks use scripted replies. A paid run with provider access uses `docker compose --profile live run --rm --build live-checks sh -c "alembic upgrade head && python -m evals.mcp_agent"`. It sends intent and catalog data to the provider. Cost stays unknown when the gateway omits it.
+
+| Rehearsal | Result |
+|---|---|
+| Offline scripted ₹2,001 checkout | One saved order in three calls. False success and model placement rejected by the scorer or driver |
+| 40 intents and 11 traps, three repeats with a provider | Unmeasured |
+
 ### Measured results on Docker PostgreSQL
 
 | Local check | Result on 21 December 2026 |

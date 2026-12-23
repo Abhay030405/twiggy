@@ -1,5 +1,10 @@
 # Twiggy Genie evaluation log
 
+## 23 December 2026 · Day 1
+
+The baseline Compose checks passed before changes. The new offline rehearsal test passed on test-db with a scripted ₹2,001 order, a false claim and an attempted model placement. No provider calls were authorized. Outside-agent pass³, cost and latency remain unmeasured. The driver holds placement authority and simulates both approvals. This measures assisted checkout, including database verification, without measuring a model's ability to submit orders.
+
+
 ## 21 December 2026 · Account, address and allergies before ordering
 
 A browser guest could place an order with no account, no address and unconfirmed allergies. The server now refuses it. Rules only, on Docker PostgreSQL with migration 005. Official 120/120, adversarial 81/81 and Hinglish 45/45, with no unsafe lines, so evaluation identities still order directly. 211 backend tests passed. All seven browser suites passed. The landing page's scroll-timing check failed once while eight suites ran together, then passed four times out of four alone. The paid model runs were not repeated.

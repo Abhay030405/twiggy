@@ -23,6 +23,17 @@ Build one reliable ordering path that works equally well from the Genie website 
 
 [Architecture and transaction design](ARCHITECTURE.md) · [Docker and operations](docs/OPERATIONS.md) · [Evaluation log](EVAL_LOG.md) · [Workspace quick start](README.md)
 
+### Day 1 follow-up on 23 December
+
+Use the [research schedule](docs/RESEARCH.md#suggested-order) as the scope for this increment.
+
+1. Exercise MCP discovery and a simulated checkout on isolated PostgreSQL. Score the saved lines and approvals. Keep the two holdout cases separate from tuning.
+2. Publish and snapshot the tool guidance, annotations and recoverable errors. Preserve all 19 tool names and existing fields.
+3. Require an independent browser decision for high totals when elicitation is advertised. Verify denial, expiry, retries and the compatibility path.
+4. Normalize catalog and request text before policy matching. Test hidden characters, regional names and nut exclusions.
+5. Enforce token limits inside the checkout transaction. Verify concurrent requests, isolation, reset and browser feedback.
+6. Link each threat to a regression test and record measured results. Leave prompts, resources, desktop demos, scopes and the audit ledger for Day 2.
+
 ## 1. Define the win before building
 
 The supplied *Twiggy Genie winning plan.html* describes a 100-point core, up to 30 bonus points and 15 unseen tasks against the public MCP endpoint. Treat these and the 27 December 23:59 deadline as planning inputs. Check the organizer's brief, repository creation window, data redistribution rights, required tool schemas and deadline before publishing. The HTML was available for planning. The original dataset, official intent file and competition brief were unavailable for independent verification.
