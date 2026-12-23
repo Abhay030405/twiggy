@@ -21,6 +21,17 @@ async def probe(url):
             ClientSession(*streams) as session,
         ):
             await session.initialize()
+            prompts = await session.list_prompts()
+            assert "order_food" in {p.name for p in prompts.prompts}
+            assert (
+                await session.get_prompt("order_food", arguments={"request": "dosa"})
+            ).messages
+            resources = await session.list_resources()
+            assert {"twiggy://profile", "twiggy://policy"} <= {
+                str(r.uri) for r in resources.resources
+            }
+            saved = await session.read_resource("twiggy://profile")
+            assert json.loads(saved.contents[0].text)["diet"] == "veg"
             print([t.name for t in (await session.list_tools()).tools])
 
             async def call(name, **args):

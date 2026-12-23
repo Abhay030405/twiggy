@@ -1,3 +1,4 @@
+import json
 import os
 from contextvars import ContextVar
 from functools import wraps
@@ -361,6 +362,31 @@ def create_group_order(
     from ..groups import create
 
     return create(actor.get(), name)
+
+
+@server.prompt()
+def order_food(request: Annotated[str, Field(min_length=1, max_length=500)]) -> str:
+    """Start an order and request approval before placement."""
+    return f"Find and order: {request}. Follow the server instructions and confirm before placing."
+
+
+@server.resource("twiggy://profile", mime_type="application/json")
+def profile_resource() -> str:
+    """Saved delivery city, dietary restrictions and usual budget."""
+    profile = get_profile()
+    return json.dumps(
+        {key: profile[key] for key in ("city", "diet", "allergens", "budget")}
+    )
+
+
+@server.resource("twiggy://policy")
+def policy_resource() -> str:
+    """Rules enforced at checkout."""
+    return (
+        INSTRUCTIONS + "\nPreviews last five minutes and expire on edits. "
+        "Personal assistant orders above ₹2,000 also need owner approval in Account. "
+        "A missing allergen list means unknown. Never promise allergy safety."
+    )
 
 
 hosts = [
