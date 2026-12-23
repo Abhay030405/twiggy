@@ -169,7 +169,13 @@ const url = process.env.BASE_URL || "http://127.0.0.1:8080";
     ]) {
       await p.goto(`${url}/order/#/${screen}`);
       await p.reload();
-      await p.locator("main:not([role]) h1").first().waitFor();
+      await p
+        .locator("main:not([role]) h1")
+        .first()
+        .waitFor()
+        .catch(e => {
+          throw new Error(`${screen} never showed its heading: ${e.message.split("\n")[0]}`);
+        });
       assert.equal(
         await p.evaluate(() => document.documentElement.scrollWidth),
         375,
