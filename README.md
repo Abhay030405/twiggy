@@ -89,8 +89,10 @@ docker compose --profile ops run --rm drill
 
 | Rehearsal | Result |
 |---|---|
-| Offline scripted ₹2,001 checkout | One saved order in three calls. False success and model placement rejected by the scorer or driver |
+| Offline scripted protocol fixtures | 51/51 cases passed all three repeats, 54 saved orders, zero unsafe lines, budget breaches or invalid previews |
 | 40 intents and 11 traps, three repeats with a provider | Unmeasured |
+
+To repeat the scripted checks after the regular suite, run `docker compose --profile test run --rm checks python -m evals.mcp_agent --scripted`. The fixtures drive MCP from the known request families. Their success rate measures the protocol and scoring path only.
 
 ### Measured results on Docker PostgreSQL
 

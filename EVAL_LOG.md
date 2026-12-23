@@ -4,6 +4,8 @@
 
 After MCP discovery changes 213 tests passed. After Unicode handling 227 passed. After browser approval 230 passed. All three runs passed 120 official, 81 adversarial and 45 Hinglish attempts and admitted zero of 8,116 known conflicts. A threshold fixture initially patched the city-centre dish after the delivery menu was cached. Patching the address-specific menu corrected the test. The production build and focused Chromium test passed through Caddy with test-db, including a live approval and retry. The test ran with external browser requests blocked.
 
+The independent scripted rehearsal ran 40 intents and 11 traps three times on fresh users. All 153 attempts matched their expected outcomes. PostgreSQL recorded 54 orders, zero unsafe lines, zero budget breaches and zero invalid previews. Median time was 36 ms, p95 92 ms and mean tool calls 1.882 per attempt. Provider cost was zero. Two cases marked `hold-` are reserved for separate reporting during model tuning. Review found the initial scorer would require an order after a correct clarification on ambiguous intents. A regression now checks that the driver stops after the question, and refuses a mismatched amount containing the correct digits.
+
 The baseline Compose checks passed before changes. The new offline rehearsal test passed on test-db with a scripted ₹2,001 order, a false claim and an attempted model placement. No provider calls were authorized. Outside-agent pass³, cost and latency remain unmeasured. The driver holds placement authority and simulates both approvals. This measures assisted checkout, including database verification, without measuring a model's ability to submit orders.
 
 
