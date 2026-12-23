@@ -34,6 +34,12 @@ Both Dockerfiles use the repository root as build context. Keep the root [.docke
 
 Use [Compose dependency conditions](https://docs.docker.com/compose/how-tos/startup-order/) for the initial sequence of healthy DB → successful migration → ready API → Caddy. Readiness must allow initial catalog provisioning. Check catalog completeness independently before serving traffic. [Caddy reverse proxy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) forwards API, MCP and health paths without rewriting them. Verify SSE delivery from a second network before launch.
 
+## Public traffic and provider controls
+
+Keep the single Uvicorn worker behind Caddy. Only the proxy should reach the API port. Rolling one-minute quotas live in the worker. Restarting it clears the counters. Scaling out requires a shared limiter. The API allows 180 evaluation-token requests per IP, 20 per IP for each other public write route, 10 assistant token issues, 30 chat requests, 12 voice requests and 240 tool requests per account. HTTP 429 includes a Retry-After delay in seconds. Chat text is limited to 500 characters, request bodies to 64 KiB and voice uploads to 2 MiB. Evaluation credentials expire after 24 hours and the hourly cleanup removes unreferenced sandbox users.
+
+Before enabling the hosted model, replace any previously shared key and set a monthly ceiling at the provider. Put the fresh key only in the mounted provider secret. Verify the endpoint and model alias in the production environment file against your provider account. An empty key leaves deterministic parsing active. Use the provider tests with a fake gateway for offline verification. Set PUBLIC_HOST to the bare DNS name so MCP accepts its host and HTTPS origin.
+
 ## First release on an always-on host
 
 1. Verify an approved VM, storage budget, clock synchronization and DNS. Allow public TCP 80/443, restrict SSH to administrators and keep the database private. Use a separate staging host or isolated project, volume, credentials and hostname.

@@ -1,7 +1,7 @@
 import asyncio
 import logging
+import time
 import uuid
-from collections import defaultdict, deque
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from time import monotonic
@@ -37,6 +37,8 @@ from .db import history as chat_history
 from .events import listen, stream, tick
 from .mcp_server import actor, http, server, tools
 from .policy import match_text, normalize, violations
+from .traffic import BodyLimit, throttle
+from .traffic import limits as limits
 
 
 @asynccontextmanager
@@ -56,7 +58,6 @@ async def lifespan(app):
 
 app = FastAPI(lifespan=lifespan)
 access = logging.getLogger("uvicorn.error")
-limits = defaultdict(deque)
 MAX_DISTANCE_KM = 20
 public = {"/api/eval/token", "/api/session", "/api/cities", "/api/signup", "/api/login"}
 
@@ -103,7 +104,7 @@ def identity(request):
 
 @app.middleware("http")
 async def authorize(request: Request, call_next):
-    path = request.url.path
+    path = request.url.path.rstrip("/")
     if path == "/mcp" or path.startswith("/api/"):
         token = identity(request)
         if path != "/mcp" and not token:
@@ -115,16 +116,26 @@ async def authorize(request: Request, call_next):
             ):
                 return JSONResponse({"detail": "Missing web header"}, 403)
         if path in public and request.method == "POST":
-            now = monotonic()
-            attempts = limits[(request.client.host, path)]
-            while attempts and attempts[0] < now - 60:
-                attempts.popleft()
-            if len(attempts) >= (180 if path == "/api/eval/token" else 20):
-                return JSONResponse({"detail": "Try again in a minute"}, 429)
-            attempts.append(now)
+            if stop := throttle(
+                request.client.host, path, 180 if path == "/api/eval/token" else 20
+            ):
+                return stop
         if path not in public:
             try:
-                guard = await asyncio.to_thread(assistants.session_guard, token)
+                owner, guard = await asyncio.to_thread(assistants.session_guard, token)
+                bucket = {"/api/chat": "messages", "/api/token": "tokens"}.get(
+                    path, "voice" if path.startswith("/api/voice/") else "tools"
+                )
+                if (
+                    request.method == "POST"
+                    or path == "/mcp"
+                    or path.startswith("/api/tools/")
+                    or path in {"/api/cart", "/api/restaurants"}
+                    or path.endswith("/menu")
+                    or request.method in {"PATCH", "PUT", "DELETE"}
+                ):
+                    if stop := throttle(owner, bucket):
+                        return stop
                 kind = guard.get("kind", "assistant")
                 if path == "/api/chat" and (
                     refusal := assistants.denied(guard, "chat")
@@ -132,9 +143,17 @@ async def authorize(request: Request, call_next):
                     await asyncio.to_thread(audit.refused, token, "chat", {}, refusal)
                     return JSONResponse(refusal, 403)
                 if path == "/api/chat" and (stop := assistants.paused(guard)):
-                    return JSONResponse(stop, 429)
+                    return JSONResponse(
+                        stop,
+                        429,
+                        headers={
+                            "Retry-After": str(
+                                max(1, int(guard["paused_until"] - time.time()) + 1)
+                            )
+                        },
+                    )
                 if identity(request) and path.startswith("/api/assistant/"):
-                    return JSONResponse({"detail":"Use a signed-in browser"},403)
+                    return JSONResponse({"detail": "Use a signed-in browser"}, 403)
                 if not identity(request) and kind != "browser":
                     return JSONResponse({"detail": "Use a browser session"}, 401)
                 if kind == "assistant" and path.startswith("/api/groups"):
@@ -581,4 +600,5 @@ if Path("web/out").is_dir():
         return FileResponse("web/out/evals/index.html")
 
 
+app.add_middleware(BodyLimit)
 app.mount("/", http)

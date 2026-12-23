@@ -255,7 +255,7 @@ def issue(conn, owner, *, kind="browser", **options):
             key=digest(token),
             owner=owner,
             guard={"kind": kind, **options},
-            expires=int(time.time()) + 86400 * 7,
+            expires=int(time.time()) + 86400 * (1 if kind == "eval" else 7),
         )
     )
     return token

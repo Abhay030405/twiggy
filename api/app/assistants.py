@@ -45,7 +45,7 @@ def denied(guard, action):
 
 def session_guard(token):
     with engine.begin() as conn:
-        authenticate(conn, token)
+        owner = authenticate(conn, token)
         guard = conn.scalar(
             select(sessions.c.guard)
             .where(sessions.c.key == digest(token))
@@ -60,7 +60,7 @@ def session_guard(token):
                 .where(sessions.c.key == digest(token))
                 .values(guard=guard)
             )
-        return guard
+        return owner, guard
 
 
 def advertise(token, packet):
