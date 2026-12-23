@@ -34,6 +34,13 @@ Use the [research schedule](docs/RESEARCH.md#suggested-order) as the scope for t
 5. Enforce token limits inside the checkout transaction. Verify concurrent requests, isolation, reset and browser feedback.
 6. Link each threat to a regression test and record measured results. Leave prompts, resources, desktop demos, scopes and the audit ledger for Day 2.
 
+### Day 2 follow-up on 23 December
+
+1. Store owner-scoped tool decisions in the same transaction as the change. Verify integrity after edits and deletions. Exercise the new Account controls for inspection, scopes and revocation.
+2. Run isolated defensive fixtures three times and report observed outcomes. Check MCP prompts, resources, the full SDK lifecycle and all existing schemas.
+3. Bound public traffic and paid requests. Exercise language and voice paths with offline doubles. Keep a browser fallback.
+4. Prepare the local walkthrough and recording. Separate offline evidence from external-client and hosted results. Public deployment and real provider calls stay outside this run. The optional embedded card depends on external-client proof.
+
 ## 1. Define the win before building
 
 The supplied *Twiggy Genie winning plan.html* describes a 100-point core, up to 30 bonus points and 15 unseen tasks against the public MCP endpoint. Treat these and the 27 December 23:59 deadline as planning inputs. Check the organizer's brief, repository creation window, data redistribution rights, required tool schemas and deadline before publishing. The HTML was available for planning. The original dataset, official intent file and competition brief were unavailable for independent verification.

@@ -10,6 +10,7 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from ..assistants import paused, record_refusal, wire_approval
+from ..audit import refused
 from ..cart import run
 from ..db import transact
 from . import contracts as out
@@ -115,7 +116,10 @@ def execute(name, args):
         write,
         lease=scope["lease"] if scope else None,
         effect=name,
+        arguments=args,
     )
+    if not write:
+        refused(actor.get(), name, args, result)
 
     if "order_id" in result:
         return {k: v for k, v in result.items() if k in out.Order.model_fields}
@@ -223,7 +227,10 @@ def plan_meal(
 
     profile = execute("get_profile", {})
     spice = spice_min, spice_max
-    return plan(profile, people, query, max_total, max_minutes, spice, address())
+    result = plan(profile, people, query, max_total, max_minutes, spice, address())
+    return refused(
+        actor.get(), "plan_meal", [people, query, max_total, max_minutes, spice], result
+    )
 
 
 @tool
@@ -235,7 +242,12 @@ def compare_prices(
     """Find the same dish and size at other open kitchens in your city, cheapest first."""
     from ..catalog.plan import compare
 
-    return compare(execute("get_profile", {}), dish_id, address())
+    return refused(
+        actor.get(),
+        "compare_prices",
+        dish_id,
+        compare(execute("get_profile", {}), dish_id, address()),
+    )
 
 
 @tool

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { api, type AssistantLimits } from "../lib/api";
 import { useTwiggy } from "../order/store";
 import { Note, YouTabs } from "../ui/parts";
+import { Activity } from "./Activity";
 import { SignIn } from "./SignIn";
 
 export function Account() {
@@ -36,7 +37,10 @@ export function Account() {
           <SignedIn email={state.email} />
           <Limits values={state.profile.assistant_limits} key={JSON.stringify(state.profile.assistant_limits)} />
         </div>
-        <Connect />
+        <div className="col g32">
+          <Connect />
+          <Activity />
+        </div>
       </div>
     </main>
   );

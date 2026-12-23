@@ -5,7 +5,7 @@ const { randomUUID } = require("node:crypto");
 (async () => {
   const browser = await chromium.launch();
   try {
-    const origin = "http://127.0.0.1:8080";
+    const origin = process.env.BASE_URL || "http://127.0.0.1:8080";
     const context = await browser.newContext({ baseURL: origin });
     await context.route("**/*", route =>
       new URL(route.request().url()).origin === origin ? route.continue() : route.abort()
@@ -68,6 +68,9 @@ const { randomUUID } = require("node:crypto");
     assert(blocked);
     for (let i = 0; i < 5; i++) await call("add_to_cart", { dish_id: blocked.id });
     await page.getByText(/Its writes are paused/).waitFor();
+    await page.getByRole("button", { name: "Check history" }).click();
+    await page.getByText(/Verified \d+ decisions/).waitFor();
+    await page.getByText(/add to cart · diet/).first().waitFor();
     console.log("Direct loads, limit settings, live approval, retry and pause passed");
   } finally {
     await browser.close();

@@ -86,7 +86,16 @@ accounts = Table(
     # The person has checked their diet and allergies.
     Column("confirmed", Boolean, nullable=False, server_default="false"),
     # Test identities order without signing in. Nothing else may.
+    Column("audit_head", JSON(none_as_null=True)),
     Column("sandbox", Boolean, nullable=False, server_default="false"),
+)
+security_log = Table(
+    "security_log",
+    metadata,
+    owned(primary_key=True),
+    Column("seq", BigInteger, primary_key=True),
+    Column("entry", JSON, nullable=False),
+    Column("checksum", String(64), nullable=False),
 )
 members = Table(
     "members",
@@ -461,7 +470,7 @@ def save(conn, owner, old, new):
     emit(conn, owner, *changes)
 
 
-def transact(token, fn, write=True, *, lease=None, effect=None):
+def transact(token, fn, write=True, *, lease=None, effect=None, arguments=None):
     if not write:
         # One snapshot across the queries, so a read never mixes two versions.
         with engine.connect().execution_options(
@@ -495,6 +504,10 @@ def transact(token, fn, write=True, *, lease=None, effect=None):
         if before["guard"] != guard:
             conn.execute(update(sessions).where(session_filter).values(guard=guard))
         save(conn, owner, before, state)
+        if effect or (lease and before != state):
+            from ..audit import record
+
+            record(conn, owner, token, effect or "chat_update", arguments, result)
         return result
 
 

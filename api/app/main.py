@@ -20,7 +20,7 @@ from pydantic import (
 )
 from sqlalchemy import text
 
-from . import assistants, groups
+from . import assistants, audit, groups
 from .agent import Turn
 from .agent.stream import handle
 from .auth import Credentials, cookie, login, personal, register, revoke
@@ -169,6 +169,7 @@ def health():
 @app.get("/readyz")
 def ready():
     with engine.connect() as conn:
+        conn.execute(text("SELECT audit_head FROM accounts LIMIT 0"))
         conn.execute(text("SELECT guard FROM sessions LIMIT 0"))
         conn.execute(text("SELECT approval FROM previews LIMIT 0"))
         conn.execute(text("SELECT event_seq, address, confirmed FROM accounts LIMIT 1"))
@@ -277,6 +278,11 @@ def state():
     return full_state(actor.get())
 
 
+@app.get("/api/assistant/activity")
+def activity(verify: bool = False):
+    return audit.inspect(actor.get(), verify)
+
+
 @app.put("/api/assistant/limits")
 def set_limits(body: assistants.SpendingLimits, request: Request):
     if identity(request):
@@ -288,7 +294,7 @@ def set_limits(body: assistants.SpendingLimits, request: Request):
         s["profile"]["assistant_limits"] = body.model_dump()
         return body
 
-    return transact(actor.get(), apply)
+    return transact(actor.get(), apply, effect="change_limits", arguments=body)
 
 
 class Decision(BaseModel):
@@ -301,7 +307,10 @@ def decide(body: Decision, request: Request):
     if identity(request):
         raise HTTPException(403, "Use a signed-in browser")
     return transact(
-        actor.get(), lambda s: assistants.decide(s, body.confirmation_id, body.accepted)
+        actor.get(),
+        lambda s: assistants.decide(s, body.confirmation_id, body.accepted),
+        effect="approval",
+        arguments=body,
     )
 
 
@@ -325,7 +334,7 @@ def edit_profile(changes: Preferences, request: Request):
         s.update(version=s["version"] + 1, quote=None)
         return old
 
-    return transact(actor.get(), apply)
+    return transact(actor.get(), apply, effect="update_profile", arguments=changes)
 
 
 @app.put("/api/address")
@@ -350,7 +359,7 @@ def save_address(address: Address, request: Request):
         s.update(address=dict(place, city=city), version=s["version"] + 1, quote=None)
         return s["address"]
 
-    return transact(actor.get(), apply)
+    return transact(actor.get(), apply, effect="save_address", arguments=place)
 
 
 @app.get("/api/events")

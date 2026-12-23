@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, insert, select, update
 
 from ..assistants import paused
+from ..audit import record
 from ..cart import destination, missing, offsets, status
 from ..catalog import dishes, nearby, restaurants
 from ..db import (
@@ -163,14 +164,17 @@ def changed(conn, group, roster, **values):
         emit(conn, person.owner, ("group-updated", {"group_id": group.id}))
 
 
-def command(token, fn):
+def command(token, fn, action, args):
     with engine.begin() as conn:
         owner = authenticate(conn, token)
         group = find(conn, owner, lock=True)
         if not group:
-            return {"code": "NO_GROUP"}
+            result = {"code": "NO_GROUP"}
+            record(conn, owner, token, action, args, result)
+            return result
         lock_accounts(conn, [p.owner for p in people(conn, group)])
         result = fn(conn, owner, group, people(conn, group))
+        record(conn, owner, token, action, args, result)
         if result:
             return result
         group = conn.execute(select(groups).where(groups.c.id == group.id)).first()
@@ -185,66 +189,76 @@ def busy(conn, owner):
 def create(token, name):
     with engine.begin() as conn:
         owner = authenticate(conn, token)
-        # The account lock serializes simultaneous create and join calls.
-        host = load(conn, owner, True)
-        guard = conn.scalar(select(sessions.c.guard).where(sessions.c.key==digest(token)))
-        if stop := paused(guard):
-            return stop
-        if need := missing(host):
-            return {"code": need}
-        profile = host["profile"]
-        if busy(conn, owner):
-            return {"code": "ALREADY_IN_GROUP"}
-        now = time.time()
-        gid = "grp_" + secrets.token_hex(8)
-        conn.execute(
-            insert(groups).values(
-                id=gid,
-                code=secrets.token_urlsafe(16),
-                host=owner,
-                city=profile["city"],
-                status="open",
-                expires_at=now + LIFETIME,
-            )
+        result = _create(conn, owner, token, name)
+        record(conn, owner, token, "create_group_order", [name], result)
+        return result
+
+
+def _create(conn, owner, token, name):
+    # The account lock serializes simultaneous create and join calls.
+    host = load(conn, owner, True)
+    guard = conn.scalar(select(sessions.c.guard).where(sessions.c.key == digest(token)))
+    if stop := paused(guard):
+        return stop
+    if need := missing(host):
+        return {"code": need}
+    profile = host["profile"]
+    if busy(conn, owner):
+        return {"code": "ALREADY_IN_GROUP"}
+    now = time.time()
+    gid = "grp_" + secrets.token_hex(8)
+    conn.execute(
+        insert(groups).values(
+            id=gid,
+            code=secrets.token_urlsafe(16),
+            host=owner,
+            city=profile["city"],
+            status="open",
+            expires_at=now + LIFETIME,
         )
-        conn.execute(
-            insert(group_members).values(
-                group_id=gid, owner=owner, name=name, joined=now
-            )
-        )
-        emit(conn, owner, ("group-updated", {"group_id": gid}))
-        return view(conn, find(conn, owner), owner)
+    )
+    conn.execute(
+        insert(group_members).values(group_id=gid, owner=owner, name=name, joined=now)
+    )
+    emit(conn, owner, ("group-updated", {"group_id": gid}))
+    return view(conn, find(conn, owner), owner)
 
 
 def join(token, code, name):
     with engine.begin() as conn:
         owner = authenticate(conn, token)
-        group = conn.execute(
-            select(groups)
-            .where(groups.c.code == code, groups.c.expires_at > time.time())
-            .with_for_update()
-        ).first()
-        if not group:
-            return {"code": "NOT_FOUND"}
-        roster = people(conn, group)
-        if any(p.owner == owner for p in roster):
-            return view(conn, group, owner)
-        if group.status != "open":
-            return {"code": "GROUP_LOCKED"}
-        if len(roster) >= MAX_MEMBERS:
-            return {"code": "GROUP_FULL"}
-        lock_accounts(conn, [owner, *(p.owner for p in roster)])
-        if load(conn, owner, False)["profile"]["city"] != group.city:
-            return {"code": "DIFFERENT_CITY", "city": group.city}
-        if busy(conn, owner):
-            return {"code": "ALREADY_IN_GROUP"}
-        conn.execute(
-            insert(group_members).values(
-                group_id=group.id, owner=owner, name=name, joined=time.time()
-            )
+        result = _join(conn, owner, token, code, name)
+        record(conn, owner, token, "group_join", [code, name], result)
+        return result
+
+
+def _join(conn, owner, token, code, name):
+    group = conn.execute(
+        select(groups)
+        .where(groups.c.code == code, groups.c.expires_at > time.time())
+        .with_for_update()
+    ).first()
+    if not group:
+        return {"code": "NOT_FOUND"}
+    roster = people(conn, group)
+    if any(p.owner == owner for p in roster):
+        return view(conn, group, owner)
+    if group.status != "open":
+        return {"code": "GROUP_LOCKED"}
+    if len(roster) >= MAX_MEMBERS:
+        return {"code": "GROUP_FULL"}
+    lock_accounts(conn, [owner, *(p.owner for p in roster)])
+    if load(conn, owner, False)["profile"]["city"] != group.city:
+        return {"code": "DIFFERENT_CITY", "city": group.city}
+    if busy(conn, owner):
+        return {"code": "ALREADY_IN_GROUP"}
+    conn.execute(
+        insert(group_members).values(
+            group_id=group.id, owner=owner, name=name, joined=time.time()
         )
-        changed(conn, group, people(conn, group))
-        return view(conn, find(conn, owner), owner)
+    )
+    changed(conn, group, people(conn, group))
+    return view(conn, find(conn, owner), owner)
 
 
 def venue_left(conn, gid):
@@ -285,7 +299,7 @@ def set_item(token, dish_id, quantity):
             )
         changed(conn, group, roster, restaurant_id=venue_left(conn, group.id))
 
-    return command(token, apply)
+    return command(token, apply, "group_item", [dish_id, quantity])
 
 
 def set_lock(token, locked):
@@ -296,7 +310,7 @@ def set_lock(token, locked):
             return {"code": "GROUP_LOCKED"}
         changed(conn, group, roster, status="locked" if locked else "open")
 
-    return command(token, apply)
+    return command(token, apply, "group_lock", locked)
 
 
 def leave(token):
@@ -319,7 +333,7 @@ def leave(token):
             emit(conn, owner, ("group-updated", {"group_id": group.id}))
         return {"left": True}
 
-    return command(token, apply)
+    return command(token, apply, "group_leave", {})
 
 
 def problem(conn, group, basket):
@@ -358,7 +372,7 @@ def preview(token):
         conn.execute(update(groups).where(groups.c.id == group.id).values(quote=quote))
         emit(conn, owner, ("group-updated", {"group_id": group.id}))
 
-    return command(token, apply)
+    return command(token, apply, "group_preview", {})
 
 
 def place(token, confirmation_id, acknowledge_high_value=False):
@@ -415,4 +429,6 @@ def place(token, confirmation_id, acknowledge_high_value=False):
             order_id=order["order_id"],
         )
 
-    return command(token, apply)
+    return command(
+        token, apply, "group_place", [confirmation_id, acknowledge_high_value]
+    )
