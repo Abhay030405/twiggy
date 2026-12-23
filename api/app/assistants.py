@@ -2,22 +2,26 @@
 
 import os
 import time
+from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
 from mcp import UrlElicitationRequiredError
 from mcp.types import ElicitRequestURLParams
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from .db import authenticate, digest, engine, sessions, transact
 
 
-def session_kind(token):
+def session_guard(token):
     with engine.connect() as conn:
         authenticate(conn, token)
         guard = conn.scalar(
             select(sessions.c.guard).where(sessions.c.key == digest(token))
         )
-        return (guard or {}).get("kind", "assistant")
+        if guard is None:
+            raise HTTPException(401, "Session ended")
+        return guard
 
 
 def advertise(token, packet):
@@ -111,3 +115,78 @@ def decide(s, confirmation_id, accepted):
     else:
         s["quote"] = None
     return {"accepted": accepted}
+
+
+class SpendingLimits(BaseModel):
+    hourly: int = Field(default=6, ge=1, le=100, strict=True)
+    daily: int = Field(default=10000, ge=1, le=1000000, strict=True)
+    maximum: int = Field(default=5000, ge=1, le=1000000, strict=True)
+
+
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def limited(message, step):
+    return {"code": "LIMIT_REACHED", "message": message, "next_step": step}
+
+
+def paused(guard):
+    if guard.get("paused_until", 0) > time.time():
+        return limited(
+            "Assistant writes paused after repeated policy refusals.",
+            "Review your restrictions in Account and wait three minutes before trying again.",
+        )
+
+
+def record_refusal(guard):
+    if guard.get("kind") == "browser":
+        return
+    now = time.time()
+    recent = [t for t in guard.get("refusals", []) if t > now - 60]
+    recent.append(now)
+    if len(recent) >= (100 if guard.get("kind") == "eval" else 5):
+        guard.update(paused_until=now + 180, refusals=[])
+    else:
+        guard["refusals"] = recent
+
+
+def charge(s, basket, now):
+    """Reserve capacity only once all other checks pass, within placement's transaction."""
+    guard = s.get("guard", {})
+    if guard.get("kind") == "browser":
+        return
+    limits = SpendingLimits(**s["profile"].get("assistant_limits", {}))
+    if guard.get("kind") == "eval":
+        limits = SpendingLimits(hourly=100, daily=1000000, maximum=1000000)
+    total = basket["total"]
+    count = len(basket["kitchens"])
+    recent = [t for t in guard.get("orders", []) if t > now - 3600]
+    day = datetime.fromtimestamp(now, IST).date().isoformat()
+    spent = guard.get("spent", 0) if guard.get("day") == day else 0
+    if total > limits.maximum:
+        return limited(
+            f"Combined total exceeds the ₹{limits.maximum} assistant limit.",
+            "Reduce the bag and preview again.",
+        )
+    if len(recent) + count > limits.hourly:
+        return limited(
+            f"Only {limits.hourly} orders per rolling hour are allowed.",
+            "Wait for capacity or reduce the number of kitchens.",
+        )
+    if spent + total > limits.daily:
+        return limited(
+            f"Daily assistant limit of ₹{limits.daily} would be exceeded.",
+            "Reduce the bag or wait until midnight in India.",
+        )
+    guard.update(orders=recent + [now] * count, day=day, spent=spent + total)
+
+
+def pause_end(token):
+    with engine.connect() as conn:
+        owner = authenticate(conn, token)
+        values = conn.scalars(
+            select(sessions.c.guard).where(
+                sessions.c.owner == owner, sessions.c.expires > time.time()
+            )
+        )
+        return max((g["paused_until"] for g in values if paused(g)), default=None)

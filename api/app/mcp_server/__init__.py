@@ -9,7 +9,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from ..assistants import wire_approval
+from ..assistants import paused, record_refusal, wire_approval
 from ..cart import run
 from ..db import transact
 from . import contracts as out
@@ -55,7 +55,7 @@ def tool(fn):
     def wire(**kwargs):
         result = fn(**kwargs)
         if fn.__name__ == "place_order":
-            wire_approval(result,kwargs["confirmation_id"])
+            wire_approval(result, kwargs["confirmation_id"])
         return output.model_validate(out.explain(result)).model_dump(mode="json")
 
     name = fn.__name__
@@ -97,7 +97,17 @@ def execute(name, args):
                     return {"code": "CONFIRM_AGAIN"}
             elif scope["version"] is not None and scope["version"] != s["version"]:
                 return {"code": "CART_CHANGED"}
-        return run(s, name, SimpleNamespace(**args))
+        if write and (stop := paused(s["guard"])):
+            # Allow idempotent reads of an already submitted confirmation.
+            if name != "place_order" or not any(
+                order["confirmation_id"] == args["confirmation_id"]
+                for order in s["orders"].values()
+            ):
+                return stop
+        result = run(s, name, SimpleNamespace(**args))
+        if write and result.get("code") == "BLOCKED":
+            record_refusal(s["guard"])
+        return result
 
     result = transact(
         actor.get(),

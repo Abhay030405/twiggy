@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { api } from "../lib/api";
+import { api, type AssistantLimits } from "../lib/api";
 import { useTwiggy } from "../order/store";
 import { Note, YouTabs } from "../ui/parts";
 import { SignIn } from "./SignIn";
@@ -19,14 +19,65 @@ export function Account() {
   return (
     <main className="page enter col g32" style={{ width: "100%" }}>
       <YouTabs />
+      {state.assistant_paused_until && (
+        <div role="alert">
+          <Note tone="red">
+            An assistant repeatedly tried blocked actions. Its writes are paused until{" "}
+            {new Date(state.assistant_paused_until * 1000).toLocaleTimeString()}.
+            Check your bag and preferences.
+          </Note>
+        </div>
+      )}
       {state.approval_pending && state.quote && (
         <Approval key={state.quote.confirmation_id} />
       )}
       <div className="two">
-        <SignedIn email={state.email} />
+        <div className="col g32">
+          <SignedIn email={state.email} />
+          <Limits values={state.profile.assistant_limits} key={JSON.stringify(state.profile.assistant_limits)} />
+        </div>
         <Connect />
       </div>
     </main>
+  );
+}
+
+function Limits({ values = { hourly: 6, daily: 10000, maximum: 5000 } }: { values?: AssistantLimits }) {
+  const { say } = useTwiggy();
+  const [busy, setBusy] = useState(false);
+  return (
+    <section className="col g16" style={{ maxWidth: 460 }}>
+      <h2 className="d3">Assistant limits</h2>
+      <p>Each token has its own allowance. Each kitchen counts as an order. The daily limit resets at midnight in India.</p>
+      <form className="form" onSubmit={async (event) => {
+        event.preventDefault();
+        const fields = new FormData(event.currentTarget);
+        setBusy(true);
+        try {
+          await api("assistant/limits", {
+            hourly: Number(fields.get("hourly")),
+            daily: Number(fields.get("daily")),
+            maximum: Number(fields.get("maximum")),
+          }, "PUT");
+          say("Assistant limits saved.");
+        } catch (error) {
+          say((error as Error).message, true);
+        } finally {
+          setBusy(false);
+        }
+      }}>
+        <label>Orders per hour
+          <input className="field" type="number" name="hourly" min={1} max={100} required defaultValue={values.hourly} />
+        </label>
+        <label>Daily limit (₹)
+          <input className="field" type="number" name="daily" min={1} max={1000000} required defaultValue={values.daily} />
+        </label>
+        <label>Maximum per bag (₹)
+          <input className="field" type="number" name="maximum" min={1} max={1000000} required defaultValue={values.maximum} />
+        </label>
+        <button className="btn line" disabled={busy}>Save limits</button>
+      </form>
+    </section>
   );
 }
 

@@ -4,6 +4,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
+from ..assistants import charge, require_person
 from ..catalog import nearby
 from ..policy import match_text, violations
 
@@ -342,11 +343,11 @@ def run(s, tool, a):
     if high and not a.acknowledge_high_value:
         return {"code": "CONFIRM_AGAIN"}
     if high and s.get("guard") is not None:
-        from ..assistants import require_person
-
         if refusal := require_person(s):
             return refusal
     now = time.time()
+    if refusal := charge(s, basket, now):
+        return refusal
     placed = []
     for i, k in enumerate(basket["kitchens"]):
         venue = k["restaurant_id"]

@@ -108,6 +108,12 @@ Migration 006 distinguishes web, evaluation and assistant credentials and adds a
 
 Clients without elicitation keep the two-confirmation contract. Their acknowledgement is self-reported. The order snapshot records the approval source. Evaluation users have no signed-in browser and must use the compatibility path for high totals.
 
+### Assistant limits
+
+The signed-in browser sets limits with `PUT /api/assistant/limits`. The profile holds the settings and each session holds its own usage. Placement checks the combined total and kitchen count under the account lock. The daily counter uses Indian local time. An exact retry returns the saved result without another charge. An aborted transaction saves no charge. These counters bound gross placed orders, including cancellations.
+
+Five BLOCKED tool results in a rolling minute pause writes for that private token for 180 seconds. The server emits an account event and includes the latest pause end time in state snapshots. Expired pauses clear on read. Browsers remain usable. Evaluation tokens allow 100 orders per hour, ₹1,000,000 per day and per bag, and 100 refusals in a minute. The general cart cap still applies.
+
 ## Storage contract
 
 ```mermaid

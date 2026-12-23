@@ -41,6 +41,12 @@ const { randomUUID } = require("node:crypto");
       assert.equal((await page.goto(path)).status(), 200);
     }
     await page.getByRole("button", { name: "Create token" }).waitFor();
+    await page.getByLabel("Daily limit (₹)").fill("4500");
+    const saved = page.waitForResponse(r => r.url().endsWith("/api/assistant/limits"));
+    await page.getByRole("button", { name: "Save limits" }).click();
+    assert.equal((await (await saved).json()).daily, 4500);
+    await page.reload();
+    assert.equal(await page.getByLabel("Daily limit (₹)").inputValue(), "4500");
     await rpc("initialize", {
       protocolVersion: "2025-11-25", clientInfo: { name: "test", version: "1" },
       capabilities: { elicitation: { url: {} } },
@@ -56,7 +62,13 @@ const { randomUUID } = require("node:crypto");
     await page.getByRole("button", { name: "Approve ₹" + quote.total }).click();
     assert((await approved).ok());
     assert.equal((await place()).result.structuredContent.total, quote.total);
-    console.log("Direct loads, live approval and retry passed");
+    await request("profile", { diet: "veg" }, "PATCH");
+    const menu = (await call("get_menu", { restaurant_id: "R001" })).result.structuredContent;
+    const blocked = menu.dishes.find(d => !d.safe_for_you);
+    assert(blocked);
+    for (let i = 0; i < 5; i++) await call("add_to_cart", { dish_id: blocked.id });
+    await page.getByText(/Its writes are paused/).waitFor();
+    console.log("Direct loads, limit settings, live approval, retry and pause passed");
   } finally {
     await browser.close();
   }

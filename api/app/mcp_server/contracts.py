@@ -78,6 +78,7 @@ class Profile(Record):
     allergens: list[str]
     city: str
     budget: int
+    assistant_limits: dict[str, int] | None = None
     cap: int | None = None
     max_eta: int | None = None
     min_spice: int | None = None
@@ -218,6 +219,7 @@ class Plan(Record):
 
 
 RECOVERY = {
+    "LIMIT_REACHED": ("An assistant limit was reached.", "Review limits in Account."),
     "NO_PLAN": (
         "No single kitchen fits this meal.",
         "Ask about a higher budget or a longer ETA.",
@@ -357,6 +359,10 @@ class GroupError(Failure):
     code: Literal["ALREADY_IN_GROUP"] | Setup
 
 
+class LimitError(Failure):
+    code: Literal["LIMIT_REACHED"]
+
+
 class Result(RootModel):
     model_config = ConfigDict(json_schema_extra={"type": "object"})
 
@@ -374,15 +380,15 @@ class ComparisonResult(Result):
 
 
 class EditResult(Result):
-    root: Cart | CartError
+    root: Cart | CartError | LimitError
 
 
 class PreviewResult(Result):
-    root: Quote | ReviewError
+    root: Quote | ReviewError | LimitError
 
 
 class PlacementResult(Result):
-    root: Order | PlacementError
+    root: Order | PlacementError | LimitError
 
 
 class TrackResult(Result):
@@ -390,8 +396,8 @@ class TrackResult(Result):
 
 
 class CancelResult(Result):
-    root: Order | CancelError
+    root: Order | CancelError | LimitError
 
 
 class GroupResult(Result):
-    root: Group | GroupError
+    root: Group | GroupError | LimitError

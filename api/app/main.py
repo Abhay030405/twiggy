@@ -124,7 +124,10 @@ async def authorize(request: Request, call_next):
             attempts.append(now)
         if path not in public:
             try:
-                kind = await asyncio.to_thread(assistants.session_kind, token)
+                guard = await asyncio.to_thread(assistants.session_guard, token)
+                kind = guard.get("kind", "assistant")
+                if path == "/api/chat" and (stop := assistants.paused(guard)):
+                    return JSONResponse(stop, 429)
                 if not identity(request) and kind != "browser":
                     return JSONResponse({"detail": "Use a browser session"}, 403)
                 if kind == "assistant" and path.startswith("/api/groups"):
@@ -261,6 +264,7 @@ def snapshot(s):
 def full_state(token):
     return dict(
         transact(token, snapshot, False),
+        assistant_paused_until=assistants.pause_end(token),
         group=groups.current(token),
         email=email_of(token),
     )
@@ -269,6 +273,20 @@ def full_state(token):
 @app.get("/api/state")
 def state():
     return full_state(actor.get())
+
+
+@app.put("/api/assistant/limits")
+def set_limits(body: assistants.SpendingLimits, request: Request):
+    if identity(request):
+        raise HTTPException(403, "Use a signed-in browser")
+
+    def apply(s):
+        if not s["member"] or s["guard"].get("kind") != "browser":
+            raise HTTPException(403, "Sign in before editing limits")
+        s["profile"]["assistant_limits"] = body.model_dump()
+        return body
+
+    return transact(actor.get(), apply)
 
 
 class Decision(BaseModel):

@@ -28,7 +28,9 @@ export type Needs =
   | "SIGN_IN_REQUIRED"
   | "ADDRESS_REQUIRED"
   | "PREFERENCES_REQUIRED";
+export type AssistantLimits = { hourly: number; daily: number; maximum: number };
 export type Profile = {
+  assistant_limits?: AssistantLimits;
   city: string;
   diet: string;
   allergens: string[];
@@ -102,6 +104,7 @@ export type GroupOrder = {
 };
 export type ServerState = {
   approval_pending?: boolean;
+  assistant_paused_until?: number | null;
   profile: Profile;
   cart: Cart;
   quote: Quote | null;

@@ -471,8 +471,10 @@ def transact(token, fn, write=True, *, lease=None, effect=None):
     with engine.begin() as conn:
         owner = authenticate(conn, token)
         state = load(conn, owner, True)
-        key = sessions.c.key == digest(token)
-        guard = conn.scalar(select(sessions.c.guard).where(key).with_for_update())
+        session_filter = sessions.c.key == digest(token)
+        guard = conn.scalar(
+            select(sessions.c.guard).where(session_filter).with_for_update()
+        )
         if guard is None:
             raise HTTPException(401, "Session ended")
         state.update(guard=guard, session_key=digest(token))
@@ -488,8 +490,10 @@ def transact(token, fn, write=True, *, lease=None, effect=None):
                     .where(key)
                     .values(checkpoint=dict(effect=effect, result=result))
                 )
+        if before["guard"].get("paused_until") != guard.get("paused_until"):
+            emit(conn, owner, ("assistant-paused", {}))
         if before["guard"] != guard:
-            conn.execute(update(sessions).where(key).values(guard=guard))
+            conn.execute(update(sessions).where(session_filter).values(guard=guard))
         save(conn, owner, before, state)
         return result
 
