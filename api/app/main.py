@@ -23,7 +23,7 @@ from sqlalchemy import text
 from . import assistants, audit, groups
 from .agent import Turn
 from .agent.stream import handle
-from .auth import Credentials, cookie, login, personal, register, revoke
+from .auth import Credentials, connected, cookie, login, personal, register, revoke
 from .cart import cart, missing, release, status
 from .catalog import centres, cities, nearby, restaurants, trip
 from .db import (
@@ -126,8 +126,15 @@ async def authorize(request: Request, call_next):
             try:
                 guard = await asyncio.to_thread(assistants.session_guard, token)
                 kind = guard.get("kind", "assistant")
+                if path == "/api/chat" and (
+                    refusal := assistants.denied(guard, "chat")
+                ):
+                    await asyncio.to_thread(audit.refused, token, "chat", {}, refusal)
+                    return JSONResponse(refusal, 403)
                 if path == "/api/chat" and (stop := assistants.paused(guard)):
                     return JSONResponse(stop, 429)
+                if identity(request) and path.startswith("/api/assistant/"):
+                    return JSONResponse({"detail":"Use a signed-in browser"},403)
                 if not identity(request) and kind != "browser":
                     return JSONResponse({"detail": "Use a browser session"}, 401)
                 if kind == "assistant" and path.startswith("/api/groups"):
@@ -227,10 +234,22 @@ def sign_out(response: Response):
 
 
 @app.post("/api/token")
-def new_token(request: Request):
+def new_token(
+    request: Request, options: assistants.TokenOptions = assistants.TokenOptions()
+):
     if identity(request):
         raise HTTPException(403)
-    return {"token": personal(actor.get())}
+    return {"token": personal(actor.get(), options)}
+
+
+@app.get("/api/assistant/tokens")
+def connections():
+    return connected(actor.get())
+
+
+@app.delete("/api/assistant/tokens/{ref}")
+def disconnect(ref: str):
+    return connected(actor.get(), ref)
 
 
 def snapshot(s):

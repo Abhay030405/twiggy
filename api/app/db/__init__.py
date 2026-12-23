@@ -248,13 +248,13 @@ def digest(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def issue(conn, owner, *, kind="browser"):
+def issue(conn, owner, *, kind="browser", **options):
     token = "twg_" + secrets.token_urlsafe(32)
     conn.execute(
         insert(sessions).values(
             key=digest(token),
             owner=owner,
-            guard={"kind": kind},
+            guard={"kind": kind, **options},
             expires=int(time.time()) + 86400 * 7,
         )
     )

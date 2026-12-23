@@ -9,7 +9,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from ..assistants import paused, record_refusal, wire_approval
+from ..assistants import denied, paused, record_refusal, wire_approval
 from ..audit import refused
 from ..cart import run
 from ..db import transact
@@ -85,6 +85,8 @@ def execute(name, args):
     write = name not in READS
 
     def command(s):
+        if write and (refusal := denied(s["guard"], name)):
+            return refusal
         if scope and write:
             if scope["readonly"]:
                 return {"code": "BLOCKED"}

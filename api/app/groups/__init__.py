@@ -9,7 +9,7 @@ import time
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, insert, select, update
 
-from ..assistants import paused
+from ..assistants import denied, paused
 from ..audit import record
 from ..cart import destination, missing, offsets, status
 from ..catalog import dishes, nearby, restaurants
@@ -198,7 +198,9 @@ def _create(conn, owner, token, name):
     # The account lock serializes simultaneous create and join calls.
     host = load(conn, owner, True)
     guard = conn.scalar(select(sessions.c.guard).where(sessions.c.key == digest(token)))
-    if stop := paused(guard):
+    if guard is None:
+        return {"code": "SCOPE_REQUIRED"}
+    if stop := denied(guard, "create_group_order") or paused(guard):
         return stop
     if need := missing(host):
         return {"code": need}

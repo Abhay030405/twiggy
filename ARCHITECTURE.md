@@ -108,6 +108,10 @@ Migration 006 distinguishes web, evaluation and assistant credentials and adds a
 
 A personal assistant token always waits for the owner's decision in Account above ₹2,000, whether or not its client advertises elicitation. Only evaluation tokens keep the two-confirmation contract with a self-reported acknowledgement, because their sandbox users have no signed-in browser to ask. The order snapshot records the approval source.
 
+### Connected assistants
+
+`POST /api/token` takes an optional name and cumulative scope. Settings live in the session guard. The read scope can query profile, history, catalog, bag and tracking. The cart scope adds bag edits and previews. The order scope adds placing, cancelling, opening groups and chat. The owner's browser lists active grants through `GET /api/assistant/tokens` and removes one with `DELETE /api/assistant/tokens/{ref}`. The opaque reference cannot authenticate. Revocation closes a waiting approval bound to that credential. Evaluation tokens retain all commerce operations.
+
 ### Assistant limits
 
 The signed-in browser sets limits with `PUT /api/assistant/limits`. The profile holds the settings and each session holds its own usage. Placement checks the combined total and kitchen count under the account lock. The daily counter uses Indian local time. An exact retry returns the saved result without another charge. An aborted transaction saves no charge. These counters bound gross placed orders, including cancellations.

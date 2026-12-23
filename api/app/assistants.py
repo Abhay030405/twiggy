@@ -3,24 +3,63 @@
 import os
 import time
 from datetime import datetime, timedelta, timezone
+from typing import Literal
 
 from fastapi import HTTPException
 from mcp import UrlElicitationRequiredError
 from mcp.types import ElicitRequestURLParams
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from .db import authenticate, digest, engine, sessions, transact
 
 
+class TokenOptions(BaseModel):
+    name: str = Field(default="Assistant", min_length=1, max_length=40, pattern=r"\S")
+    scope: Literal["read", "cart", "order"] = "order"
+
+
+def denied(guard, action):
+    if guard.get("kind") in {"eval", "browser"}:
+        return None
+    scope = guard.get("scope", "order")
+    if scope == "order" or (
+        scope == "cart"
+        and action
+        in {
+            "add_to_cart",
+            "update_cart_item",
+            "replace_cart_item",
+            "fill_cart",
+            "clear_cart",
+            "preview_order",
+        }
+    ):
+        return None
+    return {
+        "code": "SCOPE_REQUIRED",
+        "message": f"This token has {scope} access.",
+        "next_step": "Ask the owner to perform this action in Twiggy.",
+    }
+
+
 def session_guard(token):
-    with engine.connect() as conn:
+    with engine.begin() as conn:
         authenticate(conn, token)
         guard = conn.scalar(
-            select(sessions.c.guard).where(sessions.c.key == digest(token))
+            select(sessions.c.guard)
+            .where(sessions.c.key == digest(token))
+            .with_for_update()
         )
         if guard is None:
             raise HTTPException(401, "Session ended")
+        if guard.get("kind", "assistant") == "assistant":
+            guard["last_used"] = time.time()
+            conn.execute(
+                update(sessions)
+                .where(sessions.c.key == digest(token))
+                .values(guard=guard)
+            )
         return guard
 
 

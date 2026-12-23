@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, type AssistantLimits } from "../lib/api";
 import { useTwiggy } from "../order/store";
 import { Note, YouTabs } from "../ui/parts";
@@ -143,28 +143,66 @@ function SignedIn({ email }: { email: string }) {
   );
 }
 
+type Connection = { id: string; name: string; scope: string; expires: number; last_used: number | null };
+
 function Connect() {
-  const { say } = useTwiggy();
+  const { say, state } = useTwiggy();
+  const [name, setName] = useState("My assistant");
+  const [scope, setScope] = useState("read");
+  const [connections, list] = useState<Connection[]>([]);
+  const [revision, refresh] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [failed, fail] = useState(false);
+  const limits = state.profile.assistant_limits ?? { hourly: 6, daily: 10000, maximum: 5000 };
+  useEffect(() => {
+    let active = true;
+    api<{ assistants: Connection[] }>("assistant/tokens").then(res => {
+      if (active) { list(res.assistants); fail(false); }
+    }).catch(() => { if (active) fail(true); });
+    return () => { active = false; };
+  }, [revision, state]);
+  async function revoke(id: string) {
+    setBusy(true);
+    try {
+      await api("assistant/tokens/" + id, {}, "DELETE");
+      setToken("");
+      setCopied(false);
+      refresh(n => n + 1);
+      say("Assistant access revoked.");
+    } catch (e) { say((e as Error).message, true); }
+    finally { setBusy(false); }
+  }
   const [token, setToken] = useState("");
   const [copied, setCopied] = useState(false);
   return (
     <aside className="rcpt col g16">
       <h2 className="d3">Use Twiggy from another assistant</h2>
       <p>
-        Create a private token and a compatible MCP assistant can search, fill
-        this same bag and place orders you approve.
+        Choose the access you want to share. A token expires after seven days.
       </p>
       {!token ? (
-        <button
-          className="btn line full"
-          onClick={() =>
-            api<{ token: string }>("token", {})
-              .then((r) => setToken(r.token))
-              .catch((e) => say(e.message, true))
-          }
-        >
-          Create token
-        </button>
+        <form className="form" onSubmit={async event => {
+          event.preventDefault();
+          setBusy(true);
+          try {
+            const result = await api<{ token: string }>("token", { name: name.trim(), scope });
+            setToken(result.token);
+            refresh(n => n + 1);
+          } catch (e) { say((e as Error).message, true); }
+          finally { setBusy(false); }
+        }}>
+          <label>Assistant name
+            <input className="field" required maxLength={40} value={name} onChange={e => setName(e.target.value)} />
+          </label>
+          <label>Access
+            <select className="field" value={scope} onChange={e => setScope(e.target.value)}>
+              <option value="read">Read only</option>
+              <option value="cart">Read and edit bag</option>
+              <option value="order">Edit bag, order and cancel</option>
+            </select>
+          </label>
+          <button className="btn line full" disabled={!name.trim() || busy}>Create token</button>
+        </form>
       ) : (
         <div className="col g8">
           <p className="lab">Your token, shown once</p>
@@ -186,12 +224,21 @@ function Connect() {
             {copied ? "Copied" : "Copy"}
           </button>
           <Note tone="red">
-            Anyone with this token can order as you for seven days. Don’t share
-            it.
+            Anyone with this token has the selected access. Keep it private.
           </Note>
+          <button className="btn line" onClick={() => { setToken(""); setCopied(false); }}>Hide token</button>
         </div>
       )}
-      <p className="sm soft">Tokens stop working after seven days.</p>
+      <h3 className="d3">Connected assistants</h3>
+      <p className="sm soft">Each token allows up to {limits.hourly} orders per hour, ₹{limits.maximum} per bag and ₹{limits.daily} per day.</p>
+      {failed ? <Note tone="red">Couldn’t retrieve assistants.</Note> : !connections.length && <p>No connected assistants.</p>}
+      {connections.map(c => (
+        <div className="col g8" key={c.id}>
+          <strong style={{ overflowWrap: "anywhere" }}>{c.name} · {c.scope}</strong>
+          <span className="sm soft">Last used {c.last_used ? new Date(c.last_used * 1000).toLocaleString() : "never"} · expires {new Date(c.expires * 1000).toLocaleDateString()}</span>
+          <button className="btn line" disabled={busy} onClick={() => revoke(c.id)}>Revoke {c.name}</button>
+        </div>
+      ))}
     </aside>
   );
 }

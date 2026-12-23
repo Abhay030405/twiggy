@@ -41,6 +41,11 @@ const { randomUUID } = require("node:crypto");
       assert.equal((await page.goto(path)).status(), 200);
     }
     await page.getByRole("button", { name: "Create token" }).waitFor();
+    await page.getByLabel("Assistant name").fill("Offline reader");
+    await page.getByRole("button", { name: "Create token" }).click();
+    await page.getByText("Offline reader · read").waitFor();
+    await page.getByRole("button", { name: "Revoke Offline reader" }).click();
+    await page.getByText("Offline reader · read").waitFor({ state: "detached" });
     await page.getByLabel("Daily limit (₹)").fill("4500");
     const saved = page.waitForResponse(r => r.url().endsWith("/api/assistant/limits"));
     await page.getByRole("button", { name: "Save limits" }).click();

@@ -219,6 +219,10 @@ class Plan(Record):
 
 
 RECOVERY = {
+    "SCOPE_REQUIRED": (
+        "This token does not permit this action.",
+        "Ask the owner to act in Twiggy.",
+    ),
     "LIMIT_REACHED": ("An assistant limit was reached.", "Review limits in Account."),
     "NO_PLAN": (
         "No single kitchen fits this meal.",
@@ -360,7 +364,7 @@ class GroupError(Failure):
 
 
 class LimitError(Failure):
-    code: Literal["LIMIT_REACHED"]
+    code: Literal["LIMIT_REACHED", "SCOPE_REQUIRED"]
 
 
 class Result(RootModel):

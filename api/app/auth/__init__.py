@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import os
 import secrets
+import time
 from types import SimpleNamespace
 
 from fastapi import HTTPException, Response
@@ -10,6 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from ..audit import record
 from ..cart import release, run
 from ..db import (
     accounts,
@@ -121,9 +123,52 @@ def revoke(token):
         conn.execute(sessions.delete().where(sessions.c.key == digest(token)))
 
 
-def personal(token):
+def browser_owner(conn, token):
+    owner = authenticate(conn, token)
+    guard = conn.scalar(select(sessions.c.guard).where(sessions.c.key == digest(token)))
+    if not guard or guard.get("kind") != "browser":
+        raise HTTPException(403, "Use Account")
+    return owner
+
+
+def personal(token, options):
     with engine.begin() as conn:
-        owner = conn.scalar(
-            select(sessions.c.owner).where(sessions.c.key == digest(token))
+        owner = browser_owner(conn, token)
+        credential = issue(conn, owner, kind="assistant", **options.model_dump())
+        record(conn, owner, token, "create_token", options, {})
+        return credential
+
+
+def connected(token, revoke_id=None):
+    with engine.begin() as conn:
+        owner = browser_owner(conn, token)
+        state = load(conn, owner, revoke_id is not None)
+        items = []
+        rows = conn.execute(
+            select(sessions).where(
+                sessions.c.owner == owner, sessions.c.expires > time.time()
+            )
         )
-        return issue(conn, owner, kind="assistant")
+        for row in rows:
+            g = row.guard
+            if g.get("kind", "assistant") != "assistant":
+                continue
+            ref = digest("audit:" + row.key)[:16]
+            if ref == revoke_id:
+                conn.execute(sessions.delete().where(sessions.c.key == row.key))
+                if state["approval"] and state["approval"]["key"] == row.key:
+                    save(conn, owner, state, dict(state, quote=None, approval=None))
+                record(conn, owner, token, "revoke_token", ref, {})
+                return {"revoked": True}
+            items.append(
+                {
+                    "id": ref,
+                    "name": g.get("name", "Assistant"),
+                    "scope": g.get("scope", "order"),
+                    "last_used": g.get("last_used"),
+                    "expires": row.expires,
+                }
+            )
+        if revoke_id is not None:
+            raise HTTPException(404, "Assistant not found")
+        return {"assistants": items}

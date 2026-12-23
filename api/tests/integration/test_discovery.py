@@ -32,5 +32,5 @@ def test_discovery(client, user):
     )
     assert (
         hashlib.sha256(snapshot.encode()).hexdigest()
-        == "4f85950595f29e0d2cb525d07b3e3c8232fbfc556e9a9fa03518a67cfba9f99a"
+        == "a022874404560474d6b207946685d98940e1092529d67a0e20b67effa62d1b4b"
     )
