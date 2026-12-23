@@ -116,3 +116,23 @@ def test_compatibility_and_expiry(browser, client, monkeypatch):
                 ).status_code
                 == 409
             )
+
+
+def test_legacy_cookie_requires_fresh_login(browser, client):
+    b = ready(browser())
+    original = b.cookie
+    transact(original, lambda s: s["guard"].clear())
+    # The browser bootstraps a new session on 401. A 403 leaves it stuck.
+    assert b.send("GET", "state").status_code == 401
+    assert b.send("POST", "session").is_success
+    assert b("state", "GET")["email"] is None
+    assert b.cookie != original
+    # A historical bearer remains usable, without browser approval rights.
+    assert "diet" in mcp(client, original, "get_profile")["structuredContent"]
+    b.cookie = b("token")["token"]
+    assert (
+        b.send(
+            "POST", "assistant/decision", confirmation_id="x", accepted=True
+        ).status_code
+        == 401
+    )

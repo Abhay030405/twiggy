@@ -129,7 +129,7 @@ async def authorize(request: Request, call_next):
                 if path == "/api/chat" and (stop := assistants.paused(guard)):
                     return JSONResponse(stop, 429)
                 if not identity(request) and kind != "browser":
-                    return JSONResponse({"detail": "Use a browser session"}, 403)
+                    return JSONResponse({"detail": "Use a browser session"}, 401)
                 if kind == "assistant" and path.startswith("/api/groups"):
                     return JSONResponse(
                         {"detail": "Manage group orders in the browser"}, 403
@@ -169,6 +169,8 @@ def health():
 @app.get("/readyz")
 def ready():
     with engine.connect() as conn:
+        conn.execute(text("SELECT guard FROM sessions LIMIT 0"))
+        conn.execute(text("SELECT approval FROM previews LIMIT 0"))
         conn.execute(text("SELECT event_seq, address, confirmed FROM accounts LIMIT 1"))
         conn.execute(
             text("SELECT conversation, fingerprint, checkpoint FROM turns LIMIT 0")

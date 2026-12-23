@@ -13,6 +13,12 @@ docker compose --env-file deploy/.env.example -f deploy/compose.production.yaml 
 
 With a Docker engine, run the [local quick start](../README.md#local-database) and the proxy validation in [CI](../.github/workflows/scaffold.yml). The local PostgreSQL entrypoint loads [pg_trgm](../deploy/postgres/01-extensions.sql) on first initialization. On an existing volume, apply the idempotent SQL as an authorized database administrator and verify with the similarity query. Changing an environment variable does not rotate an existing database password.
 
+### Upgrade to migration 006
+
+Run Alembic before starting the API. Readiness checks both new columns. Legacy credentials have no recorded session type. Treat them as assistant credentials. Presenting one as a browser cookie returns 401 so the website can obtain a fresh guest session. Sign back in to restore access to the saved member account. Existing guest bags cannot be recovered through a renewed browser session. The migration leaves existing orders intact.
+
+A downgrade drops assistant counters, credential types and independent approval decisions. Stop checkout before rolling back and invalidate outstanding previews before resuming on an older version.
+
 ## Image contracts
 
 | Container | Build and runtime requirements |
