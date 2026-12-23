@@ -48,6 +48,7 @@ class Restaurant(Record):
     open_hours: str
     price_band: str | int
     listing_flagged: bool
+    listing_text: str
     distance_km: float
     travel: int
 
@@ -216,7 +217,81 @@ class Plan(Record):
     unlisted: list[str]
 
 
-class PlanError(Record):
+RECOVERY = {
+    "NO_PLAN": (
+        "No single kitchen fits this meal.",
+        "Ask about a higher budget or a longer ETA.",
+    ),
+    "UNKNOWN_ALLERGEN": ("An exclusion was unclear.", "Ask which ingredient to avoid."),
+    "NOT_FOUND": (
+        "This item is unavailable to you.",
+        "Check the ID using search, view_cart or your order history.",
+    ),
+    "CART_CHANGED": (
+        "The bag changed.",
+        "Call view_cart and preview_order again. Show the revised total.",
+    ),
+    "INVALID_QUANTITY": (
+        "A line needs 1 to 20 portions.",
+        "Reduce the quantity or use zero to remove a line.",
+    ),
+    "DIFFERENT_RESTAURANT": (
+        "This dish comes from another kitchen.",
+        "Ask before adding a separate delivery or replacing the bag.",
+    ),
+    "TOO_MANY_KITCHENS": (
+        "A bag can hold up to three kitchens.",
+        "Choose an existing kitchen.",
+    ),
+    "OVER_LIMIT": (
+        "The bag exceeds the active spending cap.",
+        "Reduce quantities or choose a cheaper dish.",
+    ),
+    "BLOCKED": (
+        "The dish or bag conflicts with policy.",
+        "Check get_profile and choose from eligible alternatives.",
+    ),
+    "EMPTY_CART": ("The bag is empty.", "Use add_to_cart before preview_order."),
+    "PREVIEW_EXPIRED": (
+        "Previews expire after five minutes.",
+        "Call preview_order again and ask for fresh consent.",
+    ),
+    "CONFIRM_AGAIN": (
+        "This total needs another approval.",
+        "Repeat the total and wait for a second yes.",
+    ),
+    "SIGN_IN_REQUIRED": ("A member account is required.", "Sign in on Twiggy."),
+    "ADDRESS_REQUIRED": (
+        "Delivery needs an address.",
+        "Save a delivery pin on Twiggy.",
+    ),
+    "PREFERENCES_REQUIRED": (
+        "Diet and allergies need confirmation.",
+        "Review preferences on Twiggy.",
+    ),
+    "TOO_LATE": ("Preparation already started.", "Use track_order for progress."),
+    "ALREADY_IN_GROUP": (
+        "You already belong to a group.",
+        "Open the current group in Twiggy.",
+    ),
+}
+
+
+class Failure(Record):
+    message: str
+    next_step: str
+
+
+def explain(value):
+    if isinstance(value, dict) and (code := value.get("code")):
+        message, step = RECOVERY[code]
+        if reasons := value.get("reasons"):
+            message += " Conflicts include " + ", ".join(reasons) + "."
+        return {"message": message, "next_step": step, **value}
+    return value
+
+
+class PlanError(Failure):
     code: Literal["NO_PLAN", "UNKNOWN_ALLERGEN"]
     # What the cheapest suitable kitchen would cost, if money was the only problem.
     cheapest: int | None = None
@@ -239,11 +314,11 @@ class Spending(Record):
     top_dish: str | None
 
 
-class Missing(Record):
+class Missing(Failure):
     code: Literal["NOT_FOUND"]
 
 
-class CartError(Record):
+class CartError(Failure):
     code: Literal[
         "CART_CHANGED",
         "NOT_FOUND",
@@ -257,7 +332,7 @@ class CartError(Record):
     alternatives: list[Dish] = Field(default_factory=list)
 
 
-class ReviewError(Record):
+class ReviewError(Failure):
     code: Literal["CART_CHANGED", "EMPTY_CART", "BLOCKED"]
 
 
@@ -265,7 +340,7 @@ class ReviewError(Record):
 Setup = Literal["SIGN_IN_REQUIRED", "ADDRESS_REQUIRED", "PREFERENCES_REQUIRED"]
 
 
-class PlacementError(Record):
+class PlacementError(Failure):
     code: (
         Literal[
             "CART_CHANGED", "EMPTY_CART", "BLOCKED", "PREVIEW_EXPIRED", "CONFIRM_AGAIN"
@@ -274,11 +349,11 @@ class PlacementError(Record):
     )
 
 
-class CancelError(Record):
+class CancelError(Failure):
     code: Literal["NOT_FOUND", "TOO_LATE"]
 
 
-class GroupError(Record):
+class GroupError(Failure):
     code: Literal["ALREADY_IN_GROUP"] | Setup
 
 

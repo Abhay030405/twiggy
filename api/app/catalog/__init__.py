@@ -34,6 +34,7 @@ for city in cities:
     for r in group:
         r["listing_flagged"] = len(r["description"].split(". ")) > 1
         r["description"] = f"{r['cuisine']} in {city}."
+        r["listing_text"] = r["description"]
         r["distance_km"], r["travel"] = trip(lat, lng, r)
 
 for d in dishes.values():
