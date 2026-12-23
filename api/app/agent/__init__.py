@@ -13,7 +13,7 @@ from ..catalog import dishes, restaurants
 from ..db import transact
 from ..mcp_server import contracts as out
 from ..mcp_server import delegation
-from ..policy import ALIASES, normalize
+from ..policy import ALIASES, match_text, normalize
 from . import extras
 from .provider import interpret
 from .router import COMMAND, REVIEW, SWAP, YES, approve, history, replace
@@ -57,10 +57,13 @@ def number(word):
 
 
 def extract(text):
+    text = match_text(text)
     constraints = {}
     exclusions = []
     for value in [w for words in ALIASES.values() for w in words.split()] + [
+        "nut",
         "nuts",
+        "tree nut",
         "seafood",
         "tree nuts",
     ]:
@@ -144,7 +147,10 @@ async def chat(app, token, turn, emit=lambda *_: None, lease=None, checkpoint=No
     if turn.web or turn.readonly:
         # Older servers understand only suggest. Web sends both for safe upgrades.
         turn = turn.model_copy(update={"suggest": turn.readonly})
-    text = turn.text.lower().strip().rstrip(".!")
+    raw = turn.text.lower().strip().rstrip(".!")
+    text = match_text(raw)
+    if text != raw and text in YES:
+        text = raw  # Never turn disguised text into an approval.
     text = re.sub(
         r"\b(no|without|avoid|allergic to) ([a-z_]+) (?:and|or) ([a-z_]+)\b",
         r"\1 \2, no \3",

@@ -4,11 +4,26 @@ import os
 from functools import lru_cache
 from pathlib import Path
 
+from ..policy import clean_text, match_text, normalize
+
+
+def suspect(value):
+    text = match_text(value)
+    return ". " in text or "ignore previous" in text
+
+
 DATA = Path(os.getenv("DATA_DIR", "data"))
 
 
 def load(name):
     rows = json.loads((DATA / f"{name}.json").read_text(encoding="utf8"))
+    for row in rows:
+        for field in ("name", "description", "city", "cuisine", "veg_type"):
+            if field in row:
+                row[field] = clean_text(row[field])
+        if name == "dishes":
+            row["allergens"] = normalize(row["allergens"])
+            row["veg_type"] = match_text(row["veg_type"])
     result = {row["id"]: row for row in rows}
     if len(result) != len(rows):
         raise ValueError("Duplicate catalog IDs")
@@ -32,7 +47,7 @@ for city in cities:
     lat, lng = [sum(r[k] for r in group) / len(group) for k in ("lat", "lng")]
     centres[city] = lat, lng
     for r in group:
-        r["listing_flagged"] = len(r["description"].split(". ")) > 1
+        r["listing_flagged"] = suspect(r["description"]) or suspect(r["name"])
         r["description"] = f"{r['cuisine']} in {city}."
         r["listing_text"] = r["description"]
         r["distance_km"], r["travel"] = trip(lat, lng, r)

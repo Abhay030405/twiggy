@@ -5,12 +5,19 @@ from collections import defaultdict, deque
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from time import monotonic
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    TypeAdapter,
+    ValidationError,
+)
 from sqlalchemy import text
 
 from . import groups
@@ -29,7 +36,7 @@ from .db import (
 from .db import history as chat_history
 from .events import listen, stream, tick
 from .mcp_server import actor, http, server, tools
-from .policy import normalize, violations
+from .policy import match_text, normalize, violations
 
 
 @asynccontextmanager
@@ -54,11 +61,17 @@ MAX_DISTANCE_KM = 20
 public = {"/api/eval/token", "/api/session", "/api/cities", "/api/signup", "/api/login"}
 
 
+Diet = Annotated[
+    Literal["veg", "jain", "nonveg", "eggetarian"],
+    BeforeValidator(lambda v: match_text(v) if isinstance(v, str) else v),
+]
+
+
 class Preferences(BaseModel):
     """Partial profile edit from the signed-in person, never from chat or tools."""
 
     city: str | None = None
-    diet: Literal["veg", "jain", "nonveg", "eggetarian"] | None = None
+    diet: Diet | None = None
     allergens: list[str] | None = None
     budget: int | None = Field(default=None, gt=0)
     # True once the person has checked their diet and allergies.
@@ -78,7 +91,7 @@ class Address(BaseModel):
 
 class Profile(BaseModel):
     city: str = "Bengaluru"
-    diet: Literal["veg", "jain", "nonveg", "eggetarian"] = "nonveg"
+    diet: Diet = "nonveg"
     allergens: list[str] = []
     budget: int = Field(default=500, gt=0)
 
@@ -159,7 +172,7 @@ def validated(profile):
     try:
         profile.allergens = normalize(profile.allergens)
         profile.city = next(
-            c for c in cities if c.lower() == profile.city.strip().lower()
+            c for c in cities if c.lower() == match_text(profile.city).strip()
         )
     except (ValueError, StopIteration):
         raise HTTPException(422, "Check city and allergen names")
@@ -223,7 +236,10 @@ def snapshot(s):
         # Every delivery from the latest checkout, the latest first.
         orders=[
             status(s["orders"][k])
-            for k in [latest["order_id"], *(o["order_id"] for o in latest.get("also", []))]
+            for k in [
+                latest["order_id"],
+                *(o["order_id"] for o in latest.get("also", [])),
+            ]
         ]
         if latest
         else [],

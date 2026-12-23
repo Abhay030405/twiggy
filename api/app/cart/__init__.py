@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 from ..catalog import nearby
-from ..policy import violations
+from ..policy import match_text, violations
 
 IST = timezone(timedelta(hours=5, minutes=30))
 MAX_KITCHENS = 3
@@ -164,21 +164,20 @@ def run(s, tool, a):
                 items.append(dict(d, safe_for_you=not reasons, reasons=reasons))
         return dict(r, dishes=items)
     if tool == "search_restaurants":
+        query, cuisine, city = map(match_text, (a.query, a.cuisine, a.city))
         matches = []
         hidden = personal = 0
         for d in dishes.values():
             r = restaurants[d["restaurant_id"]]
-            if r["city"] != p["city"] or (
-                a.city and a.city.lower() != r["city"].lower()
-            ):
+            if r["city"] != p["city"] or (a.city and city != r["city"].lower()):
                 continue
             if (
-                a.query.lower()
+                query
                 not in " ".join([d["name"], r["name"], r["cuisine"], d["id"]]).lower()
             ):
                 continue
             if (
-                a.cuisine.lower() not in r["cuisine"].lower()
+                cuisine not in r["cuisine"].lower()
                 or r["rating"] < a.min_rating
                 or d["rating"] < a.min_dish_rating
             ):
@@ -199,7 +198,7 @@ def run(s, tool, a):
         # "biryani" means the dish before it means Biryani Express's desserts.
         matches.sort(
             key=lambda d: (
-                a.query.lower() not in d["name"].lower(),
+                query not in d["name"].lower(),
                 d[a.sort_by] if a.sort_by != "rating" else -d["rating"],
             )
         )

@@ -31,6 +31,8 @@ The [home page](http://localhost:8080/) lets you filter the live menu, ask Genie
 9. **Order from more than one kitchen.** Add a dish from a second kitchen and choose “Order from both”, up to three. You review one bag and confirm once. Each kitchen then gets its own order, delivery and cancellation. The ₹2,000 check uses the combined total.
 10. **Follow the rider on a map.** The order page and Genie show each kitchen, your saved address and a rider that moves with the order. The rider is simulated and follows a straight line. [MapLibre](https://maplibre.org/) draws the map in your browser from [OpenFreeMap](https://openfreemap.org/) street data, with no key or account. It needs internet access, and OpenFreeMap can see roughly which area you view. Without it the pins and distances still work.
 
+Policy matching normalizes Unicode, removes hidden formatting and folds selected look-alike letters. “Nut-free” excludes both peanut and tree nut. Regional names include moongphali, kaju, badam, dahi, paneer, atta, maida and jhinga. Missing tags still mean unknown.
+
 Voice uses browser dictation if supported. The transcript lands in the message box for you to edit and send. Turn on **Read replies aloud** in Genie to hear new answers. Stop or replay speech without sending a message. Your browser may use an external speech service. “Suggest” ranks dishes by meal time. “My usual” looks up prior orders. For optional city weather set `WEATHER_ENABLED=1` on the API. Weather uses [Open-Meteo](https://open-meteo.com/).
 
 ## MCP and HTTP

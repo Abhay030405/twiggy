@@ -1,5 +1,6 @@
 import os
 import re
+import unicodedata
 from datetime import datetime, timedelta, timezone
 
 DIETS = {
@@ -9,9 +10,9 @@ DIETS = {
     "nonveg": {"veg", "egg", "nonveg"},
 }
 ALIASES = {
-    "dairy": "milk lactose paneer dairy ghee",
+    "dairy": "milk lactose paneer dahi dairy ghee",
     "peanut": "peanuts peanut moongphali",
-    "tree_nut": "tree_nut tree_nuts cashew almond",
+    "tree_nut": "tree_nut tree_nuts cashew almond kaju badam badaam",
     "shellfish": "prawn prawns crab shellfish jhinga",
     "egg": "eggs egg",
     "gluten": "wheat gluten maida atta",
@@ -20,10 +21,33 @@ ALIASES = {
 }
 
 
+# Fold only policy/search text. Opaque IDs, credentials and consent stay exact.
+LOOKALIKES = str.maketrans("аеіорсхујкмтναιεοτρ", "aeiopcxyjkmtvaieotp")
+
+
+def clean_text(value):
+    text = unicodedata.normalize("NFKC", value)
+    return "".join(
+        c
+        for c in text
+        if unicodedata.category(c) != "Cf" and c not in "\ufe0f\ufe0e\u034f"
+    )
+
+
+def match_text(value):
+    return clean_text(value).casefold().translate(LOOKALIKES)
+
+
 def normalize(values):
     result = set()
     for value in values:
-        word = value.strip().lower().replace(" ", "_")
+        word = (
+            match_text(value)
+            .strip()
+            .replace("-", "_")
+            .replace(" ", "_")
+            .removesuffix("_free")
+        )
         if word in ("nuts", "nut"):
             result.update(("peanut", "tree_nut"))
         elif word == "seafood":
