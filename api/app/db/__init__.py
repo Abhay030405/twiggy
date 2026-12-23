@@ -101,6 +101,7 @@ sessions = Table(
     Column("key", String(64), primary_key=True),
     owned(index=True),
     Column("expires", BigInteger, nullable=False),
+    Column("guard", JSON, nullable=False, server_default="{}"),
 )
 # One row per kitchen in the bag. The composite key keeps every line in its restaurant.
 carts = Table(
@@ -135,6 +136,7 @@ previews = Table(
     Column("total", Integer, nullable=False),
     Column("expires_at", Double, nullable=False),
     Column("first_yes", String(80)),
+    Column("approval", JSON(none_as_null=True)),
     Column("active", Boolean, nullable=False),
     Column("snapshot", JSON, nullable=False),
     CheckConstraint("total > 0", name="ck_previews_total"),
@@ -237,11 +239,14 @@ def digest(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def issue(conn, owner):
+def issue(conn, owner, *, kind="browser"):
     token = "twg_" + secrets.token_urlsafe(32)
     conn.execute(
         insert(sessions).values(
-            key=digest(token), owner=owner, expires=int(time.time()) + 86400 * 7
+            key=digest(token),
+            owner=owner,
+            guard={"kind": kind},
+            expires=int(time.time()) + 86400 * 7,
         )
     )
     return token
@@ -250,10 +255,12 @@ def issue(conn, owner):
 def create(profile, member=None, sandbox=False):
     owner = secrets.token_hex(32)
     with engine.begin() as conn:
-        conn.execute(insert(accounts).values(key=owner, profile=profile, sandbox=sandbox))
+        conn.execute(
+            insert(accounts).values(key=owner, profile=profile, sandbox=sandbox)
+        )
         if member:
             conn.execute(insert(members).values(owner=owner, **member))
-        return issue(conn, owner)
+        return issue(conn, owner, kind="eval" if sandbox else "browser")
 
 
 def authenticate(conn, token):
@@ -292,6 +299,7 @@ def load(conn, owner, lock):
     quote = conn.execute(
         select(previews).where(previews.c.owner == owner, previews.c.active)
     ).first()
+    approval = quote.approval if quote else None
     if quote:
         first = {"first_yes": quote.first_yes} if quote.first_yes else {}
         quote = dict(quote.snapshot, expires_at=quote.expires_at, **first)
@@ -317,6 +325,7 @@ def load(conn, owner, lock):
         version=account.version,
         orders=placed,
         quote=quote,
+        approval=approval,
         seq=account.event_seq,
         address=account.address,
         confirmed=account.confirmed,
@@ -405,7 +414,7 @@ def save(conn, owner, old, new):
     elif old["profile"] != new["profile"]:
         changes.append(("profile-updated", {}))
     before, after = old["quote"], new["quote"]
-    if before != after:
+    if before != after or old["approval"] != new["approval"]:
         if before and (
             not after or before["confirmation_id"] != after["confirmation_id"]
         ):
@@ -420,7 +429,9 @@ def save(conn, owner, old, new):
                 update(previews)
                 .where(previews.c.confirmation_id == after["confirmation_id"])
                 .values(
-                    expires_at=after["expires_at"], first_yes=after.get("first_yes")
+                    expires_at=after["expires_at"],
+                    first_yes=after.get("first_yes"),
+                    approval=new["approval"],
                 )
             )
         elif after:
@@ -460,6 +471,11 @@ def transact(token, fn, write=True, *, lease=None, effect=None):
     with engine.begin() as conn:
         owner = authenticate(conn, token)
         state = load(conn, owner, True)
+        key = sessions.c.key == digest(token)
+        guard = conn.scalar(select(sessions.c.guard).where(key).with_for_update())
+        if guard is None:
+            raise HTTPException(401, "Session ended")
+        state.update(guard=guard, session_key=digest(token))
         before = copy.deepcopy(state)
         result = fn(state)
         if lease:
@@ -472,6 +488,8 @@ def transact(token, fn, write=True, *, lease=None, effect=None):
                     .where(key)
                     .values(checkpoint=dict(effect=effect, result=result))
                 )
+        if before["guard"] != guard:
+            conn.execute(update(sessions).where(key).values(guard=guard))
         save(conn, owner, before, state)
         return result
 

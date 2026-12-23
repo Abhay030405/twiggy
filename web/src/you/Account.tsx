@@ -19,11 +19,44 @@ export function Account() {
   return (
     <main className="page enter col g32" style={{ width: "100%" }}>
       <YouTabs />
+      {state.approval_pending && state.quote && (
+        <Approval key={state.quote.confirmation_id} />
+      )}
       <div className="two">
         <SignedIn email={state.email} />
         <Connect />
       </div>
     </main>
+  );
+}
+
+function Approval() {
+  const { state, say } = useTwiggy();
+  const [busy, setBusy] = useState(false);
+  const quote = state.quote;
+  if (!quote) return null;
+  const decide = async (accepted: boolean) => {
+    setBusy(true);
+    try {
+      await api("assistant/decision", { confirmation_id: quote.confirmation_id, accepted });
+      say(accepted ? "Approved. Ask your assistant to finish this order." : "Declined. Your bag is unchanged.");
+    } catch (error) {
+      say((error as Error).message, true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="rcpt col g16" aria-label="Assistant approval">
+      <h2 className="d3">Approve this simulated order?</h2>
+      {state.cart.lines.map((line) => (
+        <p key={line.id}>{line.quantity} × {line.name} · {line.restaurant} · ₹{line.price * line.quantity}</p>
+      ))}
+      <p>Deliver to {state.cart.deliver_to} in about {state.cart.eta} minutes.</p>
+      <p>Review by {new Date(quote.expires_at * 1000).toLocaleTimeString()}. Only approve if you requested this order.</p>
+      <button className="btn" disabled={busy} onClick={() => decide(true)}>Approve ₹{quote.total}</button>
+      <button className="btn line" disabled={busy} onClick={() => decide(false)}>Decline</button>
+    </section>
   );
 }
 

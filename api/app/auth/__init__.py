@@ -126,4 +126,4 @@ def personal(token):
         owner = conn.scalar(
             select(sessions.c.owner).where(sessions.c.key == digest(token))
         )
-        return issue(conn, owner)
+        return issue(conn, owner, kind="assistant")

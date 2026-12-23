@@ -9,6 +9,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
+from ..assistants import wire_approval
 from ..cart import run
 from ..db import transact
 from . import contracts as out
@@ -52,7 +53,10 @@ def tool(fn):
 
     @wraps(fn)
     def wire(**kwargs):
-        return output.model_validate(out.explain(fn(**kwargs))).model_dump(mode="json")
+        result = fn(**kwargs)
+        if fn.__name__ == "place_order":
+            wire_approval(result,kwargs["confirmation_id"])
+        return output.model_validate(out.explain(result)).model_dump(mode="json")
 
     name = fn.__name__
     server.tool(

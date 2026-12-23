@@ -341,6 +341,11 @@ def run(s, tool, a):
         return {"code": "CART_CHANGED"}
     if high and not a.acknowledge_high_value:
         return {"code": "CONFIRM_AGAIN"}
+    if high and s.get("guard") is not None:
+        from ..assistants import require_person
+
+        if refusal := require_person(s):
+            return refusal
     now = time.time()
     placed = []
     for i, k in enumerate(basket["kitchens"]):
@@ -358,6 +363,11 @@ def run(s, tool, a):
             {
                 **quote,
                 **own,
+                "approved_by": "elicitation"
+                if s.get("approval")
+                else (
+                    "person" if s.get("guard", {}).get("kind") == "browser" else "agent"
+                ),
                 "confirmation_id": cid,
                 "order_id": "ord_" + secrets.token_hex(8),
                 "timeline": {stage: start + at for stage, at in offsets(own).items()},

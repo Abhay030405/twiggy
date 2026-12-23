@@ -101,6 +101,7 @@ export type GroupOrder = {
   order: null | { order_id: string; status: string; total: number };
 };
 export type ServerState = {
+  approval_pending?: boolean;
   profile: Profile;
   cart: Cart;
   quote: Quote | null;

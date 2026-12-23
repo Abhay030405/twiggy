@@ -2,6 +2,8 @@
 
 ## 23 December 2026 · Day 1
 
+After MCP discovery changes 213 tests passed. After Unicode handling 227 passed. After browser approval 230 passed. All three runs passed 120 official, 81 adversarial and 45 Hinglish attempts and admitted zero of 8,116 known conflicts. A threshold fixture initially patched the city-centre dish after the delivery menu was cached. Patching the address-specific menu corrected the test. The production build and focused Chromium test passed through Caddy with test-db, including a live approval and retry. The test ran with external browser requests blocked.
+
 The baseline Compose checks passed before changes. The new offline rehearsal test passed on test-db with a scripted ₹2,001 order, a false claim and an attempted model placement. No provider calls were authorized. Outside-agent pass³, cost and latency remain unmeasured. The driver holds placement authority and simulates both approvals. This measures assisted checkout, including database verification, without measuring a model's ability to submit orders.
 
 

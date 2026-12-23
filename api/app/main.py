@@ -20,7 +20,7 @@ from pydantic import (
 )
 from sqlalchemy import text
 
-from . import groups
+from . import assistants, groups
 from .agent import Turn
 from .agent.stream import handle
 from .auth import Credentials, cookie, login, personal, register, revoke
@@ -124,7 +124,17 @@ async def authorize(request: Request, call_next):
             attempts.append(now)
         if path not in public:
             try:
-                await asyncio.to_thread(owner_of, token)
+                kind = await asyncio.to_thread(assistants.session_kind, token)
+                if not identity(request) and kind != "browser":
+                    return JSONResponse({"detail": "Use a browser session"}, 403)
+                if kind == "assistant" and path.startswith("/api/groups"):
+                    return JSONResponse(
+                        {"detail": "Manage group orders in the browser"}, 403
+                    )
+                if path == "/mcp" and request.method == "POST":
+                    with suppress(ValueError):
+                        packet = await request.json()
+                        await asyncio.to_thread(assistants.advertise, token, packet)
             except HTTPException:
                 return JSONResponse({"detail": "Sign in first"}, 401)
         actor.set(token)
@@ -232,6 +242,7 @@ def snapshot(s):
         ],
         profile=s["profile"],
         quote=s["quote"],
+        approval_pending=bool(s["approval"] and not s["approval"]["accepted"]),
         order=status(latest) if latest else None,
         # Every delivery from the latest checkout, the latest first.
         orders=[
@@ -258,6 +269,20 @@ def full_state(token):
 @app.get("/api/state")
 def state():
     return full_state(actor.get())
+
+
+class Decision(BaseModel):
+    confirmation_id: str
+    accepted: bool = Field(strict=True)
+
+
+@app.post("/api/assistant/decision")
+def decide(body: Decision, request: Request):
+    if identity(request):
+        raise HTTPException(403, "Use a signed-in browser")
+    return transact(
+        actor.get(), lambda s: assistants.decide(s, body.confirmation_id, body.accepted)
+    )
 
 
 @app.patch("/api/profile")
@@ -482,7 +507,9 @@ def command(name: str, payload: dict, request: Request):
 
 def validated_command(name, payload):
     try:
-        return TypeAdapter(tools[name]).validate_python(payload)
+        result = TypeAdapter(tools[name]).validate_python(payload)
+        result.pop("_url_mode", None)
+        return result
     except ValidationError as e:
         raise HTTPException(422, str(e))
 
