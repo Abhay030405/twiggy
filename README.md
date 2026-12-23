@@ -104,6 +104,7 @@ Food photos are in `web/public/photos/` with their [credits](web/public/photos/C
 | [Architecture](ARCHITECTURE.md) | Service boundaries, tool contracts, data model and checkout sequence |
 | [Operations](docs/OPERATIONS.md) | Docker setup, release requirements, monitoring, backup and rollback |
 | [Evaluation log](EVAL_LOG.md) | Recording reproducible results and fixes |
+| [Research](docs/RESEARCH.md) | Improvements to make before the deadline, by score |
 
 ## Local database
 
