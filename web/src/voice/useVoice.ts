@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { transcribe, useSarvam } from "./sarvam";
 import { useTwiggy } from "../order/store";
 
 type Recognition = {
@@ -24,7 +25,67 @@ export function useVoice(finish: (text: string) => void) {
   const words = useRef("");
   const active = useRef<Recognition | null>(null);
 
+  const available = useSarvam();
+  const pending = useRef<AbortController | null>(null);
+  const recorder = useRef<MediaRecorder | null>(null);
+
   function start() {
+    if (available && typeof navigator.mediaDevices?.getUserMedia === "function" && typeof MediaRecorder !== "undefined" &&
+        window.confirm("Send this recording to Sarvam for transcription? Cancel to use browser dictation.")) {
+      void record();
+      return;
+    }
+    browserDictation();
+  }
+
+  async function record() {
+    const control = new AbortController();
+    pending.current = control;
+    setHeard("");
+    setListening(true);
+    let stream: MediaStream | undefined;
+    const release = () => stream?.getTracks().forEach(track => track.stop());
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (control.signal.aborted) { release(); return; }
+      const engine = new MediaRecorder(stream);
+      const chunks: Blob[] = [];
+      recorder.current = engine;
+      engine.ondataavailable = event => chunks.push(event.data);
+      const timer = window.setTimeout(() => {
+        if (engine.state === "recording") engine.stop();
+      }, 20000);
+      control.signal.addEventListener("abort", () => {
+        clearTimeout(timer);
+        if (engine.state === "recording") engine.stop();
+        release();
+      }, { once: true });
+      engine.onerror = () => {
+        if (!control.signal.aborted) { cancel(); say("Recording failed. Try browser dictation.", true); }
+      };
+      engine.onstop = async () => {
+        clearTimeout(timer);
+        release();
+        if (control.signal.aborted) return;
+        recorder.current = null;
+        setHeard("Transcribing…");
+        try {
+          const text = await transcribe(new Blob(chunks, { type: engine.mimeType }), control.signal);
+          if (!control.signal.aborted) finish(text);
+        } catch {
+          if (!control.signal.aborted) say("Try browser dictation or type your message.", true);
+        } finally {
+          if (!control.signal.aborted) { pending.current = null; setListening(false); }
+        }
+      };
+      engine.start();
+    } catch {
+      release();
+      if (!control.signal.aborted) { cancel(); say("Allow microphone access or try browser dictation.", true); }
+    }
+  }
+
+  function browserDictation() {
     const scope = window as unknown as Record<string, new () => Recognition>;
     const Engine = scope.SpeechRecognition ?? scope.webkitSpeechRecognition;
     if (!Engine) {
@@ -70,8 +131,15 @@ export function useVoice(finish: (text: string) => void) {
     }
   }
   /** Keep the words. The engine may still add the last one before it ends. */
-  const stop = () => active.current?.stop();
+  function stop() {
+    if (recorder.current?.state === "recording") recorder.current.stop();
+    else if (pending.current && !recorder.current) cancel();
+    else active.current?.stop();
+  }
   function cancel() {
+    pending.current?.abort();
+    pending.current = null;
+    recorder.current = null;
     const engine = active.current;
     active.current = null;
     engine?.abort();
@@ -79,6 +147,7 @@ export function useVoice(finish: (text: string) => void) {
   }
   useEffect(
     () => () => {
+      pending.current?.abort();
       active.current?.abort();
       active.current = null;
     },

@@ -95,7 +95,7 @@ export function useChat() {
           setMessages((m) => [...m, message(answer)]);
           setFocus(null);
           setThinking(false);
-          speechRef.current.announce(answer.turn_id, answer.message);
+          speechRef.current.announce(answer.turn_id, answer.message, body.text);
         }
       }
     });

@@ -33,6 +33,7 @@ services:
       LLM_BASE_URL: ${TRUEFOUNDRY_BASE_URL:-}
       LLM_MODEL: ${TRUEFOUNDRY_MODEL:-}
       PROVIDER_KEY: ${TRUEFOUNDRY_API_KEY:-}
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
     volumes:
       - ./data/restaurants.json:/srv/data/restaurants.json:ro
       - ./data/dishes.json:/srv/data/dishes.json:ro

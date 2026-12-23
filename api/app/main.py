@@ -20,7 +20,7 @@ from pydantic import (
 )
 from sqlalchemy import text
 
-from . import assistants, audit, groups
+from . import assistants, audit, groups, voice
 from .agent import Turn
 from .agent.stream import handle
 from .auth import Credentials, connected, cookie, login, personal, register, revoke
@@ -57,6 +57,7 @@ async def lifespan(app):
 
 
 app = FastAPI(lifespan=lifespan)
+app.include_router(voice.router)
 access = logging.getLogger("uvicorn.error")
 MAX_DISTANCE_KM = 20
 public = {"/api/eval/token", "/api/session", "/api/cities", "/api/signup", "/api/login"}
@@ -152,7 +153,9 @@ async def authorize(request: Request, call_next):
                             )
                         },
                     )
-                if identity(request) and path.startswith("/api/assistant/"):
+                if identity(request) and path.startswith(
+                    ("/api/assistant/", "/api/voice")
+                ):
                     return JSONResponse({"detail": "Use a signed-in browser"}, 403)
                 if not identity(request) and kind != "browser":
                     return JSONResponse({"detail": "Use a browser session"}, 401)

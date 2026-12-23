@@ -6,7 +6,7 @@
     "dev": "next dev",
     "prebuild": "node scripts/map-worker.mjs",
     "build": "next build --webpack",
-    "test:e2e": "node tests/e2e/landing.cjs && node tests/e2e/order.cjs && node tests/e2e/group.cjs && node tests/e2e/chat.cjs && node tests/e2e/extras.cjs && node tests/e2e/kitchens.cjs && node tests/e2e/account.cjs && node tests/e2e/assistants.cjs"
+    "test:e2e": "node tests/e2e/landing.cjs && node tests/e2e/order.cjs && node tests/e2e/group.cjs && node tests/e2e/chat.cjs && node tests/e2e/extras.cjs && node tests/e2e/kitchens.cjs && node tests/e2e/account.cjs && node tests/e2e/assistants.cjs && node tests/e2e/voice.cjs"
   },
   "dependencies": {
     "@fontsource/anek-latin": "5.3.1",

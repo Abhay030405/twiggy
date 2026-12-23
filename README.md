@@ -33,7 +33,7 @@ The [home page](http://localhost:8080/) lets you filter the live menu, ask Genie
 
 Policy matching normalizes Unicode, removes hidden formatting and folds selected look-alike letters. “Nut-free” excludes both peanut and tree nut. Regional names include moongphali, kaju, badam, dahi, paneer, atta, maida and jhinga. Missing tags still mean unknown.
 
-Voice uses browser dictation if supported. The transcript lands in the message box for you to edit and send. Turn on **Read replies aloud** in Genie to hear new answers. Stop or replay speech without sending a message. Your browser may use an external speech service. “Suggest” ranks dishes by meal time. “My usual” looks up prior orders. For optional city weather set `WEATHER_ENABLED=1` on the API. Weather uses [Open-Meteo](https://open-meteo.com/).
+Voice uses browser dictation if supported. Optionally set `SARVAM_API_KEY` on the API for Saaras transcription and Bulbul playback. The site asks before sending audio or replies to Sarvam. Hinglish requests select Hindi playback. Live provider quality is unmeasured. The transcript lands in the message box for you to edit and send. Turn on **Read replies aloud** in Genie to hear new answers. Stop or replay speech without sending a message. Your browser may use an external speech service. “Suggest” ranks dishes by meal time. “My usual” looks up prior orders. For optional city weather set `WEATHER_ENABLED=1` on the API. Weather uses [Open-Meteo](https://open-meteo.com/).
 
 ## MCP and HTTP
 
