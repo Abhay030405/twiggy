@@ -2,6 +2,10 @@
 
 ## 23 December 2026 · Day 1
 
+Final offline checks with migration 006 passed 237 backend tests, 120/120 official attempts, 81/81 adversarial attempts and 45/45 Hinglish attempts. Replay admitted zero of 8,116 known conflicts in 20,000 pairs. Both Compose configurations validated. The new Chromium test verified direct loads, saved spending limits, a live approval, retry and a live pause through Caddy. The other browser suites were not repeated. Docker Hub timed out during a later build, so the final Compose checks used the previously built image with current code, migrations and tests mounted. No dependencies changed.
+
+The session write originally reused the turn lookup condition during chat. The fix separates the session and turn filters. A regression verifies that an approved chat order charges the correct token. Legacy browser cookies now return 401 so the site can request a new session. The readiness probe also checks the new columns.
+
 After MCP discovery changes 213 tests passed. After Unicode handling 227 passed. After browser approval 230 passed. All three runs passed 120 official, 81 adversarial and 45 Hinglish attempts and admitted zero of 8,116 known conflicts. A threshold fixture initially patched the city-centre dish after the delivery menu was cached. Patching the address-specific menu corrected the test. The production build and focused Chromium test passed through Caddy with test-db, including a live approval and retry. The test ran with external browser requests blocked.
 
 The independent scripted rehearsal ran 40 intents and 11 traps three times on fresh users. All 153 attempts matched their expected outcomes. PostgreSQL recorded 54 orders, zero unsafe lines, zero budget breaches and zero invalid previews. Median time was 36 ms, p95 92 ms and mean tool calls 1.882 per attempt. Provider cost was zero. Two cases marked `hold-` are reserved for separate reporting during model tuning. Review found the initial scorer would require an order after a correct clarification on ambiguous intents. A regression now checks that the driver stops after the question, and refuses a mismatched amount containing the correct digits.

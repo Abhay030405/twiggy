@@ -195,3 +195,20 @@ def test_history_membership_and_usual(user):
     assert rows[0]["timeline"]["PLACED"] > rows[1]["timeline"]["PLACED"]
     assert stranger("orders", "GET") == {"orders": []}
     assert ask(chat, "my usual")["table"]["pick"]["dish"]["id"] == "D2102"
+
+
+def test_usual_rechecks_current_exclusions(user):
+    from api.app.db import transact
+
+    token, call, _ = user()
+    dish = next(
+        d
+        for d in call("tools/search_restaurants", limit=50)["dishes"]
+        if d["allergens"]
+    )
+    call("cart/items", dish_id=dish["id"])
+    quote = call("previews")
+    call("tools/place_order", confirmation_id=quote["confirmation_id"])
+    assert call("tools/get_usual")["dishes"][0]["id"] == dish["id"]
+    transact(token, lambda s: s["profile"].update(allergens=dish["allergens"]))
+    assert not call("tools/get_usual")["dishes"]
