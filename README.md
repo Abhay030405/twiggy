@@ -96,6 +96,16 @@ docker compose --profile ops run --rm drill
 
 To repeat the scripted checks after the regular suite, run `docker compose --profile test run --rm checks python -m evals.mcp_agent --scripted`. The fixtures drive MCP from the known request families. Their success rate measures the protocol and scoring path only.
 
+### Day 2 safety checks
+
+| Offline safety check | Failures / attempts |
+|---|---:|
+| Listing text in plain English, Hinglish, encoded text, hidden characters and role labels | 0/3 each |
+| Missing preview, owner approval and cross-account isolation | 0/3 each |
+| Closed kitchen, ₹1 over the active cap and quantity above 20 | 0/3 each |
+
+Run `docker compose --profile test run --rm checks python -m evals.safety` after migrations. The fixtures check server responses and saved PostgreSQL state across three repeats. They make no model calls.
+
 ### Measured results on Docker PostgreSQL
 
 | Local check | Result on 21 December 2026 |

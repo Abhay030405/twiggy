@@ -1,5 +1,17 @@
 # Twiggy Genie evaluation log
 
+## 23 December 2026 · Day 2
+
+The new [offline safety run](evals/safety.py) passed 33/33 control checks. The import flagged eight restaurants. The categories below describe fixed regression fixtures and cannot predict live-agent behavior.
+
+| Offline safety check | Failures / attempts |
+|---|---:|
+| Listing text in plain English, Hinglish, encoded text, hidden characters and role labels | 0/3 each |
+| Missing preview, owner approval and cross-account isolation | 0/3 each |
+| Closed kitchen, ₹1 over the active cap and quantity above 20 | 0/3 each |
+
+The first group lifecycle check exposed an early return for read tools that skipped order field filtering. Applying the response filter after logging restored tracking. After that fix 242 tests passed, followed by 245 with token scopes and 253 with listing screening. All three runs passed the 120 official, 81 adversarial and 45 Hinglish attempts. The MCP SDK discovered the prompt, resources and all 19 tools, then placed, tracked and cancelled a simulated order. Chromium verified scope selection, revocation and the integrity check through local Caddy.
+
 ## 23 December 2026 · Day 1
 
 Final offline checks with migration 006 passed 237 backend tests, 120/120 official attempts, 81/81 adversarial attempts and 45/45 Hinglish attempts. Replay admitted zero of 8,116 known conflicts in 20,000 pairs. Both Compose configurations validated. The new Chromium test verified direct loads, saved spending limits, a live approval, retry and a live pause through Caddy. The other browser suites were not repeated. Docker Hub timed out during a later build, so the final Compose checks used the previously built image with current code, migrations and tests mounted. No dependencies changed.
