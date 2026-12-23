@@ -25,12 +25,12 @@ def test_discovery(client, user):
     result = call("preview_order")
     assert result["message"] and "add_to_cart" in result["next_step"]
     menu = call("get_menu", restaurant_id="R001", response_format="concise")
-    assert menu["listing_text"] == menu["description"]
+    assert menu["listing_text"] == f"<listing>{menu['description']}</listing>"
     assert all(d["safe_for_you"] for d in menu["dishes"])
     snapshot = json.dumps(
         [info["instructions"], sorted(tools, key=lambda t: t["name"])], sort_keys=True
     )
     assert (
         hashlib.sha256(snapshot.encode()).hexdigest()
-        == "a022874404560474d6b207946685d98940e1092529d67a0e20b67effa62d1b4b"
+        == "97ddbe1529f616aca06b9a7d114c2d6232eb2c432b4401a430d2505d4a049b28"
     )

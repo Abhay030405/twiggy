@@ -10,6 +10,8 @@ class Record(BaseModel):
 
 
 class Dish(Record):
+    listing_flagged: bool = False
+    listing_reasons: list[str] = Field(default_factory=list)
     id: str
     restaurant_id: str
     name: str
@@ -49,6 +51,7 @@ class Restaurant(Record):
     price_band: str | int
     listing_flagged: bool
     listing_text: str
+    listing_reasons: list[str]
     distance_km: float
     travel: int
 

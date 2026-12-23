@@ -5,11 +5,11 @@ from functools import lru_cache
 from pathlib import Path
 
 from ..policy import clean_text, match_text, normalize
+from .screen import reasons, screen
 
 
 def suspect(value):
-    text = match_text(value)
-    return ". " in text or "ignore previous" in text
+    return bool(reasons(value))
 
 
 DATA = Path(os.getenv("DATA_DIR", "data"))
@@ -18,7 +18,8 @@ DATA = Path(os.getenv("DATA_DIR", "data"))
 def load(name):
     rows = json.loads((DATA / f"{name}.json").read_text(encoding="utf8"))
     for row in rows:
-        for field in ("name", "description", "city", "cuisine", "veg_type"):
+        screen(row)
+        for field in ("city", "veg_type"):
             if field in row:
                 row[field] = clean_text(row[field])
         if name == "dishes":
@@ -47,9 +48,8 @@ for city in cities:
     lat, lng = [sum(r[k] for r in group) / len(group) for k in ("lat", "lng")]
     centres[city] = lat, lng
     for r in group:
-        r["listing_flagged"] = suspect(r["description"]) or suspect(r["name"])
         r["description"] = f"{r['cuisine']} in {city}."
-        r["listing_text"] = r["description"]
+        r["listing_text"] = f"<listing>{r['description']}</listing>"
         r["distance_km"], r["travel"] = trip(lat, lng, r)
 
 for d in dishes.values():
