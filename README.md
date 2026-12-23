@@ -2,6 +2,34 @@
 
 Order from the Twiggy Genie v1 catalog using a Next.js UI or an MCP client. FastAPI handles search, diet and allergen filters, cart changes, confirmation, cancellation and simulated delivery. There is no payment gateway. Placing an order counts as paid and cancelling it counts as refunded, both simulated. No real orders or payments are sent.
 
+## Try it in 60 seconds
+
+**[Local app](http://127.0.0.1:8080/)** · [Walkthrough](docs/WALKTHROUGH.md) · [Measured results](EVAL_LOG.md) · [Security controls](docs/SECURITY.md)
+
+A public HTTPS endpoint has yet to be deployed. After [starting the stack](#quick-start), request a disposable sandbox token from PowerShell. Keep the response private.
+
+```powershell
+curl.exe -sS -X POST http://127.0.0.1:8080/api/eval/token -H "Content-Type: application/json" -d "{}"
+```
+
+1. Ask Genie “kuch teekha, veg, no peanuts” and inspect the constraints. Suggestions leave the bag unchanged.
+2. Say “order kadai paneer” and check the preview. New guests can sign up and finish setup in the app.
+3. As a signed-in user, try “make it 20”. Confirm the exact total twice, then track the simulated order. Account shows assistant access, limits and recent refusals.
+
+For Claude Desktop, replace the placeholder locally using a short-lived test credential. The local bridge requires Node and the `mcp-remote` package. See [client setup](docs/WALKTHROUGH.md#client-setup) for Cursor and Inspector. These configurations still need independent desktop verification.
+
+```json
+{
+  "mcpServers": {
+    "twiggy": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "http://127.0.0.1:8080/mcp", "--allow-http", "--header", "Authorization:${AUTH_HEADER}"],
+      "env": { "AUTH_HEADER": "Bearer <private-test-token>" }
+    }
+  }
+}
+```
+
 ## Quick start
 
 Use Python 3.12 and the organizer's ZIP. From the repository root, import the dataset once. The importer reads exactly three JSON files, preserves dataset IDs and checks the v1 counts. Private inputs and local databases are ignored by Git.
@@ -98,6 +126,8 @@ To repeat the scripted checks after the regular suite, run `docker compose --pro
 
 ### Day 2 safety checks
 
+On 23 December, 258 backend tests passed along with 120 official, 81 adversarial and 45 Hinglish attempts. Offline replay rejected all 8,116 known conflicts. The [walkthrough](docs/WALKTHROUGH.md#offline-recording) explains how to reproduce the local demo. The [evaluation log](EVAL_LOG.md) separates scripted outcomes from earlier live results.
+
 | Offline safety check | Failures / attempts |
 |---|---:|
 | Listing text in plain English, Hinglish, encoded text, hidden characters and role labels | 0/3 each |
@@ -106,7 +136,7 @@ To repeat the scripted checks after the regular suite, run `docker compose --pro
 
 Run `docker compose --profile test run --rm checks python -m evals.safety` after migrations. The fixtures check server responses and saved PostgreSQL state across three repeats. They make no model calls.
 
-### Measured results on Docker PostgreSQL
+### Earlier results on Docker PostgreSQL
 
 | Local check | Result on 21 December 2026 |
 |---|---|

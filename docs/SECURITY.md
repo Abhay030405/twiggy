@@ -1,6 +1,6 @@
 # Twiggy Genie threat model
 
-Day 1 covers the simulated ordering service. The protected assets are account access, preferences, the delivery address, bag contents, approvals and orders. The [research schedule](RESEARCH.md#suggested-order) supplies the risk labels below. The [architecture](../ARCHITECTURE.md) describes the transaction boundaries.
+This review covers the simulated ordering service. The protected assets are account access, preferences, the delivery address, bag contents, approvals and orders. The [research schedule](RESEARCH.md#suggested-order) supplies the risk labels below. The [architecture](../ARCHITECTURE.md) describes the transaction boundaries.
 
 ## Who can act
 

@@ -8,13 +8,13 @@ The [Genie chat architecture](docs/GENIE_CHAT_ARCHITECTURE.md) covers the design
 
 The application uses a read-only v1 catalog in memory and synchronous SQLAlchemy transactions. Alembic revision 002 provisions the normalized schema: accounts, members, sessions, carts, cart items, previews, orders, order events, turns, stream events and groups. The catalog itself is not in PostgreSQL, so dish and restaurant IDs are validated by the application instead of foreign keys.
 
-Commerce commands work on one account at a time. A write locks the account row, loads its rows, applies the command and saves the difference in one commit. PostgreSQL also enforces the critical rules: one restaurant per cart through a composite key, quantities 1–20, one active quote per account and one order per confirmation ID. Upgrading from revision 001 keeps profiles, live quotes and orders. A cart without a live quote is emptied, because old rows did not record its restaurant.
+Commerce commands work on one account at a time. A write locks the account row, loads its rows, applies the command and saves the difference in one commit. PostgreSQL enforces one cart row per owner and kitchen, quantities of 1–20, one active quote per account and unique order confirmation IDs. A single checkout can cover up to three kitchens. Migration 007 adds a per-account checksum and a [security log](docs/SECURITY.md#decision-history) for commerce decisions. Upgrading from revision 001 keeps profiles, live quotes and orders. A cart without a live quote is emptied, because old rows did not record its restaurant.
 
 Every change appends numbered rows to a per-account event log and sends a PostgreSQL notification with an opaque account key. One listener wakes the affected browser streams. Reconnecting browsers send their last event ID and receive missed events followed by a current snapshot. A ticker persists due order stages once, including after a restart. Guests with no live session are removed hourly.
 
 Group orders lock the group row first, then member accounts in key order. Each member edits only their own lines under their own diet and allergens. Only the host can lock, quote and place. Any change clears the quote.
 
-The app uses scrypt password hashes, seven-day hashed bearer and cookie sessions, one shared command service, MCP Streamable HTTP and an in-process HTTP transport for Genie. The model adapter can extract constraints. Deterministic code selects tools, checks policy and handles consent. Still planned: Argon2id, separate token scopes, trigram venue suggestions, OAuth and the embedded MCP card.
+The app hashes passwords with scrypt and stores only digests of session credentials. Assistant and browser credentials last seven days. Evaluation credentials last 24 hours. REST and MCP share one command service. Genie uses an in-process HTTP transport to reach the Streamable HTTP MCP endpoint. The model adapter can extract constraints. Deterministic code selects tools, checks policy and handles consent. Still planned: Argon2id, trigram venue suggestions, OAuth and the embedded MCP card.
 
 ## Deployment and code boundaries
 
@@ -39,13 +39,16 @@ flowchart TD
     end
     Edge -->|/api| HTTP
     Edge -->|/mcp| MCP
-    Agent -->|minimal context| Providers[LLM and optional speech]
+    Agent -->|message and schema| Model[Optional language model]
+    HTTP -->|opt-in voice| Speech[Optional Sarvam adapter]
+    Service -->|security decisions| History[Owner security log]
+    History --> DB
     Service -->|transaction| DB[(PostgreSQL 16)]
     DB -->|notification| Events
     Events -->|read and persist due transitions| DB
 ```
 
-Use Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2 async, Alembic and the official Python MCP SDK. Pin a tested dependency set in a lockfile. Use the [Streamable HTTP binding](https://modelcontextprotocol.io/specification/latest/basic/transports) with JSON tool responses and explicit resource IDs. Keep browser event streams separate from MCP transport. Test the exact mounted path, including absence of unintended redirects.
+Use Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2 with synchronous psycopg, Alembic and the official Python MCP SDK. Pin a tested dependency set in a lockfile. Use the [Streamable HTTP binding](https://modelcontextprotocol.io/specification/latest/basic/transports) with JSON tool responses and explicit resource IDs. Keep browser event streams separate from MCP transport. Test the exact mounted path, including absence of unintended redirects.
 
 One process keeps the initial ticker and deployment simple. PostgreSQL owns all state required after a restart. Genie calls a fixed internal URL over async HTTP. Never hold a transaction, DB connection or synchronous worker while waiting for the model or a nested MCP call. Cap simultaneous agent turns so external clients and checkout retain capacity.
 

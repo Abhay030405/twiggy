@@ -4,7 +4,7 @@
 
 **Build update** — The supplied v1 archive is now available. The [README](README.md) records the implemented scope, local launch, measured results and remaining deployment checks. The original planning assumptions and targets below remain for comparison.
 
-| Area | Status on 21 December 2026 |
+| Area | Status on 23 December 2026 |
 |---|---|
 | Catalog, policy, cart, checkout, MCP, Genie, web | Working on Docker PostgreSQL |
 | Normalized schema, durable events, order ticker | Working |
@@ -13,9 +13,10 @@
 | Backup, restore and role drill | Rehearsed locally |
 | Public HTTPS deployment, external monitoring, off-host backup | Needs a host and DNS |
 | Live model benchmark | Run with Claude Sonnet 5.5, [recorded here](EVAL_LOG.md) |
-| Sarvam speech | Needs provider credentials |
+| Assistant controls, security history and listing checks | Verified locally |
+| Sarvam speech | Adapter and browser tested with local doubles. Live quality unverified |
 | OAuth, embedded MCP card | Deferred, first to cut in this plan |
-| Trigram venue suggestions, Argon2id, token scopes | Not started |
+| Trigram venue suggestions, Argon2id | Not started |
 
 Build one reliable ordering path that works equally well from the Genie website and an independent MCP client. The first end-to-end demo should let a person find dinner, change the cart from a second client, see the old quote rejected, confirm the revised amount and track exactly one simulated order.
 
@@ -35,6 +36,8 @@ Use the [research schedule](docs/RESEARCH.md#suggested-order) as the scope for t
 6. Link each threat to a regression test and record measured results. Leave prompts, resources, desktop demos, scopes and the audit ledger for Day 2.
 
 ### Day 2 follow-up on 23 December
+
+Local delivery includes scoped credentials, revocation, security history, public traffic bounds, MCP prompts and resources and an optional Sarvam adapter. See the [walkthrough](docs/WALKTHROUGH.md) for the demo and remaining external verification.
 
 1. Store owner-scoped tool decisions in the same transaction as the change. Verify integrity after edits and deletions. Exercise the new Account controls for inspection, scopes and revocation.
 2. Run isolated defensive fixtures three times and report observed outcomes. Check MCP prompts, resources, the full SDK lifecycle and all existing schemas.

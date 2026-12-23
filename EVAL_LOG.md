@@ -2,6 +2,14 @@
 
 ## 23 December 2026 · Day 2
 
+Final offline verification with migration 007 passed 258 backend tests, 120/120 official attempts, 81/81 adversarial attempts and 45/45 Hinglish attempts. Replay rejected all 8,116 known conflicts among 20,000 proposals. These runs used the cached checks image with current source, tests and migrations mounted against Compose `test-db`. Development, demo and production Compose templates validated.
+
+On a fresh isolated database, the migration role upgraded to 007, downgraded to 006 and reapplied 007. Alembic found no pending changes. The runtime role had SELECT and INSERT on the security log with UPDATE and DELETE denied. All three scope and revocation cases passed again under this restricted runtime role.
+
+The scripted MCP driver passed all 153 attempts across 51 cases. It placed 54 orders and stopped 99 times. Saved state showed zero unsafe lines, budget breaches or unapproved orders. Median latency was 34 ms and p95 was 79 ms. This measures local scripted interactions only. The SDK repeated discovery and the complete simulated order and cancellation flow.
+
+The production web build and all nine Chromium suites passed through local Caddy with external browser traffic blocked. The initial TypeScript build flagged a redundant microphone method check. The corrected feature check handles browsers without media devices. Voice tests used generated audio and simulated provider responses to check cancellation before upload, an editable transcript and Hindi playback selection. The [recording](docs/WALKTHROUGH.md#offline-recording) uses a scripted transcript and a local HTTP MCP caller. Desktop client trials, hosted HTTPS, live voice quality and the outside-agent benchmark remain unverified.
+
 The new [offline safety run](evals/safety.py) passed 33/33 control checks. The import flagged eight restaurants. The categories below describe fixed regression fixtures and cannot predict live-agent behavior.
 
 | Offline safety check | Failures / attempts |

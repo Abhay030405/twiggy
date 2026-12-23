@@ -1,0 +1,24 @@
+# Apply over compose.yaml with -p twiggy-demo --profile test. See docs/WALKTHROUGH.md.
+services:
+  api:
+    image: twiggy-dev-checks:latest
+    depends_on: !override
+      test-db: {condition: service_healthy}
+    environment:
+      PGHOST: test-db
+      PGPASSWORD: twiggy-test-only
+      SARVAM_API_KEY: ""
+      PROVIDER_KEY: ""
+      LLM_BASE_URL: ""
+      LLM_MODEL: ""
+    volumes:
+      - ./api/app:/srv/app:ro
+      - ./scripts/mcp_smoke.py:/srv/mcp_smoke.py:ro
+  edge:
+    image: caddy:2-alpine
+    ports: !override ["127.0.0.1:8082:80"]
+    volumes:
+      - ./web/out:/srv:ro
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+  checks:
+    image: twiggy-dev-checks:latest
