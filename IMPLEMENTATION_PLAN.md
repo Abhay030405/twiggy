@@ -29,7 +29,7 @@ Use the [research schedule](docs/RESEARCH.md#suggested-order) as the scope for t
 
 1. Exercise MCP discovery and a simulated checkout on isolated PostgreSQL. Score the saved lines and approvals. Keep the two holdout cases separate from tuning.
 2. Publish and snapshot the tool guidance, annotations and recoverable errors. Preserve all 19 tool names and existing fields.
-3. Require an independent browser decision for high totals when elicitation is advertised. Verify denial, expiry, retries and the compatibility path.
+3. Require an independent browser decision for high totals on every personal assistant token. Keep the agent acknowledgement for evaluation tokens only. Verify denial, expiry, retries and both token kinds.
 4. Normalize catalog and request text before policy matching. Test hidden characters, regional names and nut exclusions.
 5. Enforce token limits inside the checkout transaction. Verify concurrent requests, isolation, reset and browser feedback.
 6. Link each threat to a regression test and record measured results. Leave prompts, resources, desktop demos, scopes and the audit ledger for Day 2.

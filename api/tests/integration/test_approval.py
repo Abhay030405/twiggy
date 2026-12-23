@@ -1,6 +1,6 @@
 import pytest
 
-from api.app.catalog import nearby
+from api.app.catalog import dishes, nearby
 from api.app.db import transact
 from api.tests.integration.test_account import mcp, ready
 from evals.mcp_agent import rpc
@@ -88,34 +88,58 @@ def test_person_approval(browser, client, monkeypatch, amount):
     )
 
 
-def test_compatibility_and_expiry(browser, client, monkeypatch):
+def test_expired_request_cannot_be_approved(browser, client, monkeypatch):
     b = ready(browser())
     token = b("token")["token"]
     monkeypatch.setitem(nearby(b("state", "GET")["address"])[1]["D0001"], "price", 2001)
-    for mode in ({}, {"elicitation": {"form": {}}}):
-        initialize(client, token, mode)
-        mcp(client, token, "add_to_cart", dish_id="D0001")
-        q = mcp(client, token, "preview_order")["structuredContent"]
-        key = q["confirmation_id"]
-        result = mcp(
-            client,
-            token,
-            "place_order",
-            confirmation_id=key,
-            acknowledge_high_value=True,
-        )["structuredContent"]
-        if not mode:
-            assert result["total"] == 2001
-            assert b("state", "GET")["order"]["approved_by"] == "agent"
-        else:
-            assert result["code"] == "CONFIRM_AGAIN"
-            transact(token, lambda s: s["quote"].update(expires_at=1))
-            assert (
-                b.send(
-                    "POST", "assistant/decision", confirmation_id=key, accepted=True
-                ).status_code
-                == 409
-            )
+    initialize(client, token, {"elicitation": {"form": {}}})
+    mcp(client, token, "add_to_cart", dish_id="D0001")
+    key = mcp(client, token, "preview_order")["structuredContent"]["confirmation_id"]
+    result = mcp(
+        client, token, "place_order", confirmation_id=key, acknowledge_high_value=True
+    )["structuredContent"]
+    assert result["code"] == "CONFIRM_AGAIN"
+    transact(token, lambda s: s["quote"].update(expires_at=1))
+    assert (
+        b.send(
+            "POST", "assistant/decision", confirmation_id=key, accepted=True
+        ).status_code
+        == 409
+    )
+
+
+def test_personal_token_without_elicitation_waits_for_person(
+    browser, client, monkeypatch
+):
+    b = ready(browser())
+    token = b("token")["token"]
+    monkeypatch.setitem(nearby(b("state", "GET")["address"])[1]["D0001"], "price", 2001)
+    initialize(client, token, {})
+    mcp(client, token, "add_to_cart", dish_id="D0001")
+    key = mcp(client, token, "preview_order")["structuredContent"]["confirmation_id"]
+    args = {"confirmation_id": key, "acknowledge_high_value": True}
+    refused = mcp(client, token, "place_order", **args)["structuredContent"]
+    assert refused["code"] == "CONFIRM_AGAIN"
+    assert "Account" in refused["next_step"]
+    assert b("state", "GET")["approval_pending"]
+    assert b("state", "GET")["order"] is None
+    b("assistant/decision", confirmation_id=key, accepted=True)
+    order = mcp(client, token, "place_order", **args)["structuredContent"]
+    assert order["total"] == 2001
+    assert b("state", "GET")["order"]["approved_by"] == "elicitation"
+
+
+def test_eval_token_keeps_agent_acknowledgement(client, monkeypatch):
+    monkeypatch.setitem(dishes["D0001"], "price", 2001)
+    token = client.post("/api/eval/token", json={}).json()["token"]
+    mcp(client, token, "add_to_cart", dish_id="D0001")
+    key = mcp(client, token, "preview_order")["structuredContent"]["confirmation_id"]
+    first = mcp(client, token, "place_order", confirmation_id=key)["structuredContent"]
+    assert first["code"] == "CONFIRM_AGAIN"
+    order = mcp(
+        client, token, "place_order", confirmation_id=key, acknowledge_high_value=True
+    )["structuredContent"]
+    assert order["total"] == 2001
 
 
 def test_legacy_cookie_requires_fresh_login(browser, client):

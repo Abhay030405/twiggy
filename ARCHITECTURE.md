@@ -106,7 +106,7 @@ A blocked command returns a stable code, a human explanation and a next action. 
 
 Migration 006 distinguishes web, evaluation and assistant credentials and adds a per-preview decision. Stateless MCP records advertised elicitation capability on the token at initialization or in request metadata. Once enabled it cannot be downgraded for that token. An order above ₹2,000 with the acknowledgement flag creates a pending decision under the account lock. URL clients receive MCP error -32042 with the fixed Account URL. Form-only clients get a direction to Account. The URL carries no credential or approval. The signed-in owner reviews the current preview and submits a decision using a browser session. Decline invalidates the preview. Approval permits a retry by the same token, subject to the original version, expiry, policy and idempotency checks.
 
-Clients without elicitation keep the two-confirmation contract. Their acknowledgement is self-reported. The order snapshot records the approval source. Evaluation users have no signed-in browser and must use the compatibility path for high totals.
+A personal assistant token always waits for the owner's decision in Account above ₹2,000, whether or not its client advertises elicitation. Only evaluation tokens keep the two-confirmation contract with a self-reported acknowledgement, because their sandbox users have no signed-in browser to ask. The order snapshot records the approval source.
 
 ### Assistant limits
 

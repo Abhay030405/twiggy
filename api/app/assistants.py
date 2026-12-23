@@ -63,7 +63,9 @@ def require_person(s):
     quote = s["quote"]
     decision = s["approval"]
     mode = s["guard"].get("elicitation")
-    if not mode and not decision:
+    # Eval sandboxes have no person to ask, so their agent acknowledgement stands.
+    # A token a person issued for an assistant always waits for that person.
+    if not mode and not decision and s["guard"].get("kind") in ("browser", "eval"):
         return None
     if decision:
         if decision["key"] != s["session_key"]:
