@@ -97,6 +97,35 @@ accounts = Table(
     Column("audit_head", JSON(none_as_null=True)),
     Column("sandbox", Boolean, nullable=False, server_default="false"),
 )
+# OAuth clients that registered themselves (RFC 7591), such as claude.ai connectors.
+oauth_clients = Table(
+    "oauth_clients",
+    metadata,
+    Column("id", String(64), primary_key=True),
+    Column("name", String(80), nullable=False),
+    Column("redirect_uris", JSON, nullable=False),
+    Column("created", Double, nullable=False),
+)
+# One sign-in from request to refresh. Only digests of codes and refresh tokens are kept.
+oauth_grants = Table(
+    "oauth_grants",
+    metadata,
+    Column("id", String(64), primary_key=True),
+    Column(
+        "client_id",
+        ForeignKey("oauth_clients.id", ondelete="CASCADE"),
+        nullable=False,
+    ),
+    Column("owner", ForeignKey("accounts.key", ondelete="CASCADE")),
+    Column("redirect_uri", String(500), nullable=False),
+    Column("challenge", String(128), nullable=False),
+    Column("scope", String(8), nullable=False),
+    Column("state", String(500)),
+    Column("code_hash", String(64), unique=True),
+    Column("refresh_hash", String(64), unique=True),
+    Column("access_key", String(64), index=True),
+    Column("expires", Double, nullable=False),
+)
 security_log = Table(
     "security_log",
     metadata,

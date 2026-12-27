@@ -14,7 +14,7 @@ Every change appends numbered rows to a per-account event log and sends a Postgr
 
 Group orders lock the group row first, then member accounts in key order. Each member edits only their own lines under their own diet and allergens. Only the host can lock, quote and place. Any change clears the quote.
 
-The app hashes passwords with scrypt and stores only digests of session credentials. Assistant and browser credentials last seven days. Evaluation credentials last 24 hours. REST and MCP share one command service. Genie uses an in-process HTTP transport to reach the Streamable HTTP MCP endpoint. The model adapter can extract constraints. Deterministic code selects tools, checks policy and handles consent. Still planned: Argon2id, trigram venue suggestions, OAuth and the embedded MCP card.
+The app hashes passwords with scrypt and stores only digests of session credentials. Assistant and browser credentials last seven days. Evaluation credentials last 24 hours. REST and MCP share one command service. Genie uses an in-process HTTP transport to reach the Streamable HTTP MCP endpoint. The model adapter can extract constraints. Deterministic code selects tools, checks policy and handles consent. Remote MCP clients such as claude.ai connectors can also sign in with OAuth 2.1 ([oauth](api/app/oauth.py)). A `401` from `/mcp` points them to the discovery metadata. They register themselves, send the person to the `/connect/` consent page and trade a single-use code and its PKCE verifier for an ordinary assistant token with the same scope, limits and owner approval. Still planned: Argon2id, trigram venue suggestions and the embedded MCP card.
 
 ## Deployment and code boundaries
 
@@ -123,7 +123,7 @@ Five BLOCKED tool results in a rolling minute pause writes for that private toke
 
 ## Data model
 
-PostgreSQL holds every piece of state that must survive a restart. The read-only v1 catalog (restaurants and dishes) is loaded into memory at start-up, so its IDs are checked in code rather than by foreign keys. This is the schema at Alembic revision 007.
+PostgreSQL holds every piece of state that must survive a restart. The read-only v1 catalog (restaurants and dishes) is loaded into memory at start-up, so its IDs are checked in code rather than by foreign keys. This is the schema at Alembic revision 008.
 
 ```mermaid
 erDiagram
@@ -138,6 +138,8 @@ erDiagram
     accounts ||--o{ turns : "chat turns"
     accounts ||--o{ events : "live update log"
     accounts ||--o{ security_log : "hash-chained decisions"
+    oauth_clients ||--o{ oauth_grants : "sign-ins"
+    accounts ||--o{ oauth_grants : "allows"
     accounts ||--o{ groups : hosts
     groups ||--o{ group_members : has
     group_members ||--o{ group_items : picks
@@ -184,6 +186,17 @@ erDiagram
         bigint seq PK
         json entry "decision and previous checksum"
         string checksum
+    }
+    oauth_clients {
+        string id PK "registered by the client"
+        json redirect_uris
+    }
+    oauth_grants {
+        string id PK
+        string challenge "PKCE S256"
+        string code_hash "single use"
+        string refresh_hash "rotated on refresh"
+        string access_key "session it issued"
     }
 ```
 

@@ -5,7 +5,7 @@
         X-Frame-Options DENY
     }
 
-    @backend path /api /api/* /mcp /mcp/* /healthz /readyz
+    @backend path /api /api/* /mcp /mcp/* /healthz /readyz /oauth/* /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/* /.well-known/oauth-authorization-server
     handle @backend {
         reverse_proxy api:8000
     }

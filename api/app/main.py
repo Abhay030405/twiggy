@@ -20,7 +20,7 @@ from pydantic import (
 )
 from sqlalchemy import text
 
-from . import assistants, audit, groups, voice
+from . import assistants, audit, groups, oauth, voice
 from .agent import Turn
 from .agent.stream import handle
 from .auth import Credentials, connected, cookie, login, personal, register, revoke
@@ -154,7 +154,7 @@ async def authorize(request: Request, call_next):
                         },
                     )
                 if identity(request) and path.startswith(
-                    ("/api/assistant/", "/api/voice")
+                    ("/api/assistant/", "/api/voice", "/api/oauth/")
                 ):
                     return JSONResponse({"detail": "Use a signed-in browser"}, 403)
                 if not identity(request) and kind != "browser":
@@ -168,7 +168,13 @@ async def authorize(request: Request, call_next):
                         packet = await request.json()
                         await asyncio.to_thread(assistants.advertise, token, packet)
             except HTTPException:
-                return JSONResponse({"detail": "Sign in first"}, 401)
+                # The challenge tells MCP clients such as claude.ai where to sign in.
+                challenge = (
+                    {"WWW-Authenticate": oauth.challenge_header(request)}
+                    if path == "/mcp"
+                    else None
+                )
+                return JSONResponse({"detail": "Sign in first"}, 401, headers=challenge)
         actor.set(token)
     started = monotonic()
     response = await call_next(request)
@@ -603,5 +609,6 @@ if Path("web/out").is_dir():
         return FileResponse("web/out/evals/index.html")
 
 
+app.include_router(oauth.router)
 app.add_middleware(BodyLimit)
 app.mount("/", http)

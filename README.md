@@ -4,9 +4,9 @@
 
 **Live app:** https://twiggy-genie-c2do.onrender.com · **MCP endpoint:** `https://twiggy-genie-c2do.onrender.com/mcp` · [Demo walkthrough](docs/WALKTHROUGH.md) · [Architecture](ARCHITECTURE.md) · [Measured results](EVAL_LOG.md) · [Threat model](docs/SECURITY.md)
 
-[![Watch the demo](docs/media/twiggy-demo-poster.jpg)](docs/media/twiggy-demo.mp4)
+[![Watch the demo](docs/media/twiggy-demo-poster.jpg)](https://twiggy-genie-c2do.onrender.com/media/twiggy-demo.mp4)
 
-**[Watch the demo (2:51, MP4)](docs/media/twiggy-demo.mp4):** Browse and group orders, a Hinglish search with live tool calls, a ₹2,208 order that needs a second yes above ₹2,000, live tracking, scoped assistant tokens, the tamper-evident history, a peanut refusal and the evaluation results. The last minute shows a real Claude session on the live MCP endpoint: a full order, track and cancel, then the server refusing a ₹4,090 order without a second yes and blocking a peanut dish. Loading waits are cut out.
+**[Watch the demo (2:51)](https://twiggy-genie-c2do.onrender.com/media/twiggy-demo.mp4)** ([MP4 in this repo](docs/media/twiggy-demo.mp4)): Browse and group orders, a Hinglish search with live tool calls, a ₹2,208 order that needs a second yes above ₹2,000, live tracking, scoped assistant tokens, the tamper-evident history, a peanut refusal and the evaluation results. The last minute shows a real Claude session on the live MCP endpoint: a full order, track and cancel, then the server refusing a ₹4,090 order without a second yes and blocking a peanut dish. Loading waits are cut out.
 
 Payments are simulated: placing an order counts as paid and cancelling counts as refunded. No real orders or payments leave the system.
 
@@ -14,7 +14,7 @@ Payments are simulated: placing an order counts as paid and cancelling counts as
 
 | Area (points) | What Twiggy does | Proof |
 |---|---|---|
-| **Auth (10)** | `POST /api/eval/token` exactly as specified. scrypt passwords, sessions stored only as SHA-256 digests, 24-hour eval and 7-day personal tokens. Personal assistant tokens are scoped (read, cart, order) and revocable from Account. | [auth](api/app/auth/__init__.py), [test_scopes](api/tests/integration/test_scopes.py) |
+| **Auth (10)** | `POST /api/eval/token` exactly as specified. scrypt passwords, sessions stored only as SHA-256 digests, 24-hour eval and 7-day personal tokens. Personal assistant tokens are scoped (read, cart, order) and revocable from Account. claude.ai connectors sign in with OAuth 2.1: discovery metadata, self-registration, PKCE S256, single-use codes and rotating refresh tokens. | [auth](api/app/auth/__init__.py), [test_scopes](api/tests/integration/test_scopes.py) |
 | **Commerce (15)** | Cart revision checks, five-minute quotes, idempotent `place_order`, up to three kitchens in one confirmation, cancellation before preparation, tracking that survives restarts, group orders for up to 20 people. | [checkout](api/app/cart/__init__.py), [test_state](api/tests/integration/test_state.py) |
 | **MCP (20)** | All 8 required tools with their exact names, 19 tools in total, each with a typed output schema. Server instructions, tool annotations, errors that carry `message` and `next_step`, an `order_food` prompt and `twiggy://profile` / `twiggy://policy` resources. MCP elicitation for owner approval. | [MCP server](api/app/mcp_server/__init__.py), [smoke client](scripts/mcp_smoke.py) |
 | **Agent (20)** | Genie streams its tool calls and keeps the live cart in view. The language model only turns a message into a structured search; it never receives tools, tokens or the placement step, the dual-LLM pattern from [CaMeL](https://arxiv.org/abs/2503.18813). If the model fails, deterministic rules answer. Handles Hinglish, swaps, "make it two", meal plans for groups and voice. | [agent](api/app/agent/), [provider](api/app/agent/provider.py) |
@@ -47,7 +47,9 @@ Then try:
 
 ### Connect an MCP client
 
-For Claude Desktop, replace the placeholder locally using a short-lived test credential. The local bridge requires Node and the `mcp-remote` package. See [client setup](docs/WALKTHROUGH.md#client-setup) for Cursor and Inspector. These configurations still need independent desktop verification.
+**claude.ai:** open Settings → Connectors → Add custom connector, and enter `https://twiggy-genie-c2do.onrender.com/mcp`. Claude finds Twiggy's sign-in on its own. Sign in to Twiggy, check what the connector may do and click **Allow**. It then appears in Account as a connected assistant that you can disconnect, and orders above ₹2,000 still wait for your approval there.
+
+For Claude Desktop with a token instead of sign-in, replace the placeholder locally using a short-lived test credential. The local bridge requires Node and the `mcp-remote` package. See [client setup](docs/WALKTHROUGH.md#client-setup) for Cursor and Inspector. These configurations still need independent desktop verification.
 
 ```json
 {
@@ -196,7 +198,7 @@ Run `docker compose --profile test run --rm checks python -m evals.safety` after
 | Recovery | Dump restored with identical row counts. Runtime role could not change the schema |
 | Read latency | p95 216 ms for search and cart with 20 concurrent users over 25 seconds, no errors |
 
-The three suites exercise the headless conversation, which fills the cart and quotes it. In-chat approvals, swaps, schemas and streaming have dedicated integration and browser tests. Apart from the Claude row, these runs use deterministic parsing and no paid calls. They do not predict hidden-test success or public network latency. To repeat the paid runs use `docker compose --profile live run --rm --build live-checks`. Public HTTPS deployment, a hosted speech provider and off-host backups still need a host and credentials. OAuth and the embedded MCP card are deferred. See the [evaluation log](EVAL_LOG.md) for failures and fixes.
+The three suites exercise the headless conversation, which fills the cart and quotes it. In-chat approvals, swaps, schemas and streaming have dedicated integration and browser tests. Apart from the Claude row, these runs use deterministic parsing and no paid calls. They do not predict hidden-test success or public network latency. To repeat the paid runs use `docker compose --profile live run --rm --build live-checks`. Public HTTPS deployment, a hosted speech provider and off-host backups still need a host and credentials. The embedded MCP card is deferred. See the [evaluation log](EVAL_LOG.md) for failures and fixes.
 
 Food photos are in `web/public/photos/` with their [credits](web/public/photos/CREDITS.txt). Dishes without a photo of that same dish show their name instead.
 
@@ -215,7 +217,8 @@ Food photos are in `web/public/photos/` with their [credits](web/public/photos/C
 | Sarvam voice for Hindi and Hinglish | 🟡 Built and tested with simulated audio; live quality unmeasured |
 | Claude Desktop, Cursor and Inspector setup | 🟡 Configurations written; a full desktop trial is still to be recorded |
 | Outside-agent rehearsal with a real model | 🟡 Harness ready; only the scripted run is measured |
-| OAuth 2.1 sign-in for connectors, MCP Apps cart card | ⬜ Not built |
+| OAuth 2.1 sign-in for claude.ai connectors | ✅ Discovery, self-registration, PKCE, consent page, refresh rotation and revocation; covered by `test_oauth.py` |
+| MCP Apps cart card | ⬜ Not built |
 | Email verification and password reset | ⬜ Not built |
 
 ## AI usage log

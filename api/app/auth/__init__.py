@@ -22,6 +22,7 @@ from ..db import (
     issue,
     load,
     members,
+    oauth_grants,
     save,
     sessions,
 )
@@ -156,6 +157,10 @@ def connected(token, revoke_id=None):
             ref = digest("audit:" + row.key)[:16]
             if ref == revoke_id:
                 conn.execute(sessions.delete().where(sessions.c.key == row.key))
+                # A connector's refresh token must not bring the access back.
+                conn.execute(
+                    oauth_grants.delete().where(oauth_grants.c.access_key == row.key)
+                )
                 if state["approval"] and state["approval"]["key"] == row.key:
                     save(conn, owner, state, dict(state, quote=None, approval=None))
                 record(conn, owner, token, "revoke_token", ref, {})

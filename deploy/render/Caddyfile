@@ -20,7 +20,7 @@
 	# real caller and overwrites any value a client sends, so rate limits use
 	# it when present.
 	@backend_cf {
-		path /api /api/* /mcp /mcp/* /healthz /readyz
+		path /api /api/* /mcp /mcp/* /healthz /readyz /oauth/* /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/* /.well-known/oauth-authorization-server
 		header CF-Connecting-IP *
 	}
 	handle @backend_cf {
@@ -29,7 +29,7 @@
 		}
 	}
 
-	@backend path /api /api/* /mcp /mcp/* /healthz /readyz
+	@backend path /api /api/* /mcp /mcp/* /healthz /readyz /oauth/* /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/* /.well-known/oauth-authorization-server
 	handle @backend {
 		reverse_proxy 127.0.0.1:8000 {
 			header_up X-Forwarded-For {client_ip}
