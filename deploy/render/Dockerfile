@@ -25,6 +25,8 @@ COPY api/app ./app
 COPY api/migrations ./migrations
 COPY api/alembic.ini .
 COPY --from=web /srv/out/ /srv/site/
+# The demo video plays from the site, since GitHub won't preview large files.
+COPY docs/media/twiggy-demo.mp4 /srv/site/media/twiggy-demo.mp4
 COPY deploy/render/Caddyfile /etc/caddy/Caddyfile
 COPY deploy/render/start.sh /usr/local/bin/twiggy-start
 # Starts as root only to copy the root-only Secret Files; start.sh then
