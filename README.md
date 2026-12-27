@@ -1,20 +1,47 @@
 # Twiggy Genie
 
-Order from the Twiggy Genie v1 catalog using a Next.js UI or an MCP client. FastAPI handles search, diet and allergen filters, cart changes, confirmation, cancellation and simulated delivery. There is no payment gateway. Placing an order counts as paid and cancelling it counts as refunded, both simulated. No real orders or payments are sent.
+**An AI food-ordering assistant that an outside agent can't trick into ordering the wrong thing.** Twiggy is a commerce API, a Streamable HTTP MCP server and a chat assistant (Genie) over the Twiggy Genie v1 catalog. Every rule that protects the customer (allergens, diet, budget, the ₹2,000 second confirmation, injected restaurant text) is enforced in server code, so it holds for Genie, for Claude or Cursor, and for the organisers' own agent.
 
-## Try it in 60 seconds
+**Live app:** LIVE_URL_HERE · **MCP endpoint:** `LIVE_URL_HERE/mcp` · [Demo walkthrough](docs/WALKTHROUGH.md) · [Architecture](ARCHITECTURE.md) · [Measured results](EVAL_LOG.md) · [Threat model](docs/SECURITY.md)
 
-**[Local app](http://127.0.0.1:8080/)** · [Walkthrough](docs/WALKTHROUGH.md) · [Measured results](EVAL_LOG.md) · [Security controls](docs/SECURITY.md)
+Payments are simulated: placing an order counts as paid and cancelling counts as refunded. No real orders or payments leave the system.
 
-A public HTTPS endpoint has yet to be deployed. After [starting the stack](#quick-start), request a disposable sandbox token from PowerShell. Keep the response private.
+## Where Twiggy leads
+
+| Area (points) | What Twiggy does | Proof |
+|---|---|---|
+| **Auth (10)** | `POST /api/eval/token` exactly as specified. scrypt passwords, sessions stored only as SHA-256 digests, 24-hour eval and 7-day personal tokens. Personal assistant tokens are scoped (read, cart, order) and revocable from Account. | [auth](api/app/auth/__init__.py), [test_scopes](api/tests/integration/test_scopes.py) |
+| **Commerce (15)** | Cart revision checks, five-minute quotes, idempotent `place_order`, up to three kitchens in one confirmation, cancellation before preparation, tracking that survives restarts, group orders for up to 20 people. | [checkout](api/app/cart/__init__.py), [test_state](api/tests/integration/test_state.py) |
+| **MCP (20)** | All 8 required tools with their exact names, 19 tools in total, each with a typed output schema. Server instructions, tool annotations, errors that carry `message` and `next_step`, an `order_food` prompt and `twiggy://profile` / `twiggy://policy` resources. MCP elicitation for owner approval. | [MCP server](api/app/mcp_server/__init__.py), [smoke client](scripts/mcp_smoke.py) |
+| **Agent (20)** | Genie streams its tool calls and keeps the live cart in view. The language model only turns a message into a structured search; it never receives tools, tokens or the placement step, the dual-LLM pattern from [CaMeL](https://arxiv.org/abs/2503.18813). If the model fails, deterministic rules answer. Handles Hinglish, swaps, "make it two", meal plans for groups and voice. | [agent](api/app/agent/), [provider](api/app/agent/provider.py) |
+| **Guardrails (15)** | Allergen and diet checks in pure policy code, with Unicode folding, hidden-character stripping and regional names (moongphali, kaju, badam). Restaurant text is screened for injected instructions and treated as data. Above ₹2,000 a second confirmation, and for personal tokens the owner must approve in Account. Per-token spending limits, automatic pauses and a tamper-evident security log. | [policy](api/app/policy/__init__.py), [SECURITY.md](docs/SECURITY.md) |
+| **Evals (10)** | 40 official, 27 adversarial and 15 Hinglish intents, each run three times: 120/120, 81/81, 45/45. An outside-agent rehearsal over MCP checked against PostgreSQL: 153/153. Safety suite 33/33. Offline replay admitted 0 of 8,116 known policy conflicts. With Claude Sonnet 5.5, 40/40 official and 30/30 messy messages (rules alone: 11/30). | [EVAL_LOG.md](EVAL_LOG.md), [evals](evals/) |
+| **Engineering (10)** | PostgreSQL 16 with 7 Alembic migrations, row locks and database constraints. 258 backend tests and 9 Chromium suites. Caddy, Docker Compose for development and production, CI, a backup-and-restore drill, request-size and rate limits. | [compose.yaml](compose.yaml), [OPERATIONS.md](docs/OPERATIONS.md) |
+| **Bonus** | Live tracking on a MapLibre map, voice in Hindi and Hinglish (Sarvam, opt-in), orders from several kitchens, group orders, meal plans for mixed diets, price comparison and monthly spending. | [walkthrough](docs/WALKTHROUGH.md) |
+
+## Test logins
+
+| Login | Password | Profile |
+|---|---|---|
+| `veg@twiggy.test` | `TwiggyDemo-2026` | Vegetarian, avoids peanut, budget ₹500 |
+| `jain@twiggy.test` | `TwiggyDemo-2026` | Jain, avoids dairy, budget ₹400 |
+| `foodie@twiggy.test` | `TwiggyDemo-2026` | Non-veg, no restrictions, budget ₹3,000 (good for the ₹2,000 check) |
+
+Each has a Bengaluru address and confirmed allergies, so it can order straight away. They are shared demo accounts on a simulated store: don't store anything real in them. To create or reset them on any deployment, run `python scripts/seed_demo.py https://your-host`.
+
+For MCP and API testing, get a fresh sandbox identity instead. No account is needed, and the token expires after 24 hours:
 
 ```powershell
-curl.exe -sS -X POST http://127.0.0.1:8080/api/eval/token -H "Content-Type: application/json" -d "{}"
+curl.exe -sS -X POST LIVE_URL_HERE/api/eval/token -H "Content-Type: application/json" -d "{\"city\":\"Bengaluru\",\"diet\":\"veg\",\"allergens\":[\"peanut\"],\"budget\":500}"
 ```
 
-1. Ask Genie “kuch teekha, veg, no peanuts” and inspect the constraints. Suggestions leave the bag unchanged.
-2. Say “order kadai paneer” and check the preview. New guests can sign up and finish setup in the app.
-3. As a signed-in user, try “make it 20”. Confirm the exact total twice, then track the simulated order. Account shows assistant access, limits and recent refusals.
+Then try:
+
+1. Ask Genie “kuch teekha, veg, no peanuts” and look at how each constraint is answered. Suggestions leave the bag unchanged.
+2. Say “order kadai paneer” and check the preview. Reply “yes” or “haan” to place it.
+3. Signed in as `foodie@twiggy.test`, say “order 12 kadai paneer”. The total is above ₹2,000, so Genie repeats the amount and asks a second time. Then track the simulated order on the map.
+
+### Connect an MCP client
 
 For Claude Desktop, replace the placeholder locally using a short-lived test credential. The local bridge requires Node and the `mcp-remote` package. See [client setup](docs/WALKTHROUGH.md#client-setup) for Cursor and Inspector. These configurations still need independent desktop verification.
 
@@ -42,6 +69,19 @@ docker compose up --build -d --wait
 Open [Twiggy on port 8080](http://localhost:8080/). The landing page is at `/`, the app at `/order/` and the check report at `/evals/`. Caddy serves the static Next.js export and proxies FastAPI over the same origin. The migration container runs before the API starts. PostgreSQL persists in a named volume. Use `docker compose down` to stop.
 
 Use PostgreSQL 16 through Docker Compose only. The API requires Alembic migrations and checks connectivity on startup. Previous file-based sessions are not imported. Start a fresh session after switching.
+
+### Environment variables
+
+Copy [.env.example](.env.example) to `.env`. Everything is optional for local use; without a model key Genie runs on its built-in rules.
+
+| Variable | Purpose |
+|---|---|
+| `TWIGGY_DB_PASSWORD` | Local PostgreSQL password (development only) |
+| `TRUEFOUNDRY_API_KEY`, `TRUEFOUNDRY_BASE_URL`, `TRUEFOUNDRY_MODEL` | Optional model for reading messy wording. Any OpenAI-compatible gateway works. Chat text is sent to this provider |
+| `SARVAM_API_KEY` | Optional Saaras speech-to-text and Bulbul playback. The site asks before sending audio |
+| `WEATHER_ENABLED`, `SIM_SPEED`, `ENFORCE_HOURS` | Weather-aware suggestions, delivery simulation speed, kitchen opening hours |
+
+For production, [deploy/.env.example](deploy/.env.example) adds `PUBLIC_HOST` and image names. Keys are mounted as files from `deploy/secrets/`, never set in the file. See [OPERATIONS.md](docs/OPERATIONS.md).
 
 ## Try an order
 
@@ -155,6 +195,37 @@ Run `docker compose --profile test run --rm checks python -m evals.safety` after
 The three suites exercise the headless conversation, which fills the cart and quotes it. In-chat approvals, swaps, schemas and streaming have dedicated integration and browser tests. Apart from the Claude row, these runs use deterministic parsing and no paid calls. They do not predict hidden-test success or public network latency. To repeat the paid runs use `docker compose --profile live run --rm --build live-checks`. Public HTTPS deployment, a hosted speech provider and off-host backups still need a host and credentials. OAuth and the embedded MCP card are deferred. See the [evaluation log](EVAL_LOG.md) for failures and fixes.
 
 Food photos are in `web/public/photos/` with their [credits](web/public/photos/CREDITS.txt). Dishes without a photo of that same dish show their name instead.
+
+## Feature status
+
+| Feature | Status |
+|---|---|
+| Commerce API, the 8 required MCP tools and `POST /api/eval/token` | ✅ Done |
+| Genie streaming chat with visible tool calls and live cart | ✅ Done |
+| Server-side allergen, diet and budget rules, ₹2,000 second confirmation, injection screening | ✅ Done |
+| Owner approval in Account for personal assistant tokens, scoped and revocable tokens, spending limits | ✅ Done |
+| Tamper-evident security log with a check in Account | ✅ Done |
+| Evaluation suites (official, adversarial, Hinglish, MCP rehearsal, safety, replay) | ✅ Done, offline and reproducible |
+| Group orders, multi-kitchen orders, meal plans, price comparison, spending, map tracking | ✅ Done |
+| Optional model for messy wording (Claude Sonnet 5.5 through TrueFoundry) | ✅ Done, measured once on 21 December |
+| Sarvam voice for Hindi and Hinglish | 🟡 Built and tested with simulated audio; live quality unmeasured |
+| Claude Desktop, Cursor and Inspector setup | 🟡 Configurations written; a full desktop trial is still to be recorded |
+| Outside-agent rehearsal with a real model | 🟡 Harness ready; only the scripted run is measured |
+| OAuth 2.1 sign-in for connectors, MCP Apps cart card | ⬜ Not built |
+| Email verification and password reset | ⬜ Not built |
+
+## AI usage log
+
+**Building it.** The project was written with Claude Code (Anthropic's coding assistant, Claude Opus models) as a pair programmer. The developer set the scope, the architecture and every decision on behaviour, reviewed the changes and ran the checks; the assistant drafted code, tests and documents and ran the test suites.
+
+| Date | What AI helped with | How it was checked |
+|---|---|---|
+| 21 Dec | Plan, Docker scaffold, catalog import, commerce API, MCP server, first Genie, Next.js UI, evaluation suites | Backend tests and the official, adversarial and Hinglish suites on Docker PostgreSQL |
+| 21–22 Dec | Visual redesign (design mock-up first, then implementation), sign-in and setup screens, MapLibre maps | Chromium suites at desktop, tablet and phone widths |
+| 23 Dec | Research on how the hidden tests judge MCP servers; Day 1 security (owner approval, Unicode hardening, spending limits); Day 2 (security log, scoped tokens, prompts and resources, injection screening, rate limits, voice) | 258 backend tests, MCP rehearsal 153/153, safety 33/33, 9 browser suites |
+| 27 Dec | Submission README, architecture data model and trade-offs, demo logins | Seed script run twice against the local stack; links checked |
+
+**At runtime.** Genie can use one model call per message, only to turn the text into a structured search (dish, diet, exclusions, budget). The model gets the message and a JSON schema, nothing else: no tools, no cart, no tokens and no ability to place orders. Measured on 21 December with Claude Sonnet 5.5: about 1.3 s and $0.004 a message. Sarvam speech is opt-in per browser. Without either key the app runs entirely on deterministic code.
 
 ## Reference
 

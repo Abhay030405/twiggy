@@ -1,6 +1,6 @@
 # Twiggy Genie architecture
 
-**Target architecture for the [implementation plan](IMPLEMENTATION_PLAN.md).** The [README](README.md) describes the running simulator. The sections below include planned hardening work.
+**How Twiggy is built and why.** The [README](README.md) covers setup and results. Sections that describe future hardening say so.
 
 ## Implementation status
 
@@ -121,22 +121,77 @@ The signed-in browser sets limits with `PUT /api/assistant/limits`. The profile 
 
 Five BLOCKED tool results in a rolling minute pause writes for that private token for 180 seconds. The server emits an account event and includes the latest pause end time in state snapshots. Expired pauses clear on read. Browsers remain usable. Evaluation tokens allow 100 orders per hour, ₹1,000,000 per day and per bag, and 100 refusals in a minute. The general cart cap still applies.
 
-## Storage contract
+## Data model
+
+PostgreSQL holds every piece of state that must survive a restart. The read-only v1 catalog (restaurants and dishes) is loaded into memory at start-up, so its IDs are checked in code rather than by foreign keys. This is the schema at Alembic revision 007.
 
 ```mermaid
 erDiagram
-    USERS ||--|| PROFILES : has
-    USERS ||--o{ API_TOKENS : owns
-    USERS ||--o{ CARTS : owns
-    CARTS ||--o{ CART_ITEMS : contains
-    RESTAURANTS ||--o{ DISHES : offers
-    DISHES ||--o{ CART_ITEMS : identifies
-    CARTS ||--o{ ORDER_PREVIEWS : quotes
-    ORDER_PREVIEWS ||--o| ORDERS : authorizes
-    ORDERS ||--|{ ORDER_EVENTS : records
-    USERS ||--o{ CONVERSATIONS : owns
-    CONVERSATIONS ||--o{ TURNS : records
+    accounts ||--o| members : "signs in as"
+    accounts ||--o{ sessions : "issues (browser, assistant, eval)"
+    accounts ||--o{ carts : "one per kitchen"
+    carts ||--o{ cart_items : contains
+    accounts ||--o| previews : "one active quote"
+    previews ||--o| orders : "confirmation_id authorizes"
+    accounts ||--o{ orders : places
+    orders ||--|{ order_events : "timeline"
+    accounts ||--o{ turns : "chat turns"
+    accounts ||--o{ events : "live update log"
+    accounts ||--o{ security_log : "hash-chained decisions"
+    accounts ||--o{ groups : hosts
+    groups ||--o{ group_members : has
+    group_members ||--o{ group_items : picks
+    groups |o--o| orders : "places one"
+
+    accounts {
+        string key PK
+        json profile "city, diet, allergens, budget, limits"
+        json address
+        bool confirmed "allergies confirmed"
+        bool sandbox "eval identity"
+        int version "cart revision"
+        json audit_head "seq and checksum of last log entry"
+    }
+    sessions {
+        string key PK "SHA-256 of the token"
+        string owner FK
+        bigint expires
+        json guard "kind, scope, elicitation, pause"
+    }
+    cart_items {
+        string owner PK
+        string dish_id PK
+        string restaurant_id
+        int quantity "CHECK 1-20"
+    }
+    previews {
+        string confirmation_id PK
+        int cart_version
+        int total "CHECK > 0"
+        float expires_at "5 minutes"
+        string first_yes "turn of the first approval"
+        json approval "owner decision above 2000"
+        json snapshot
+    }
+    orders {
+        string id PK
+        string confirmation_id UK "one order per quote"
+        int total
+        bool cancelled
+        json snapshot "lines, address, kitchens"
+    }
+    security_log {
+        bigint seq PK
+        json entry "decision and previous checksum"
+        string checksum
+    }
 ```
+
+The constraints do real work. A unique `confirmation_id` on orders makes `place_order` idempotent. Quantity and total checks reject impossible lines even if code has a bug. Every write locks the account row first, so two tabs, Genie and an outside agent can't interleave on one cart.
+
+### Storage design notes
+
+Some notes below describe planned hardening, such as trigram search and versioned profiles; the status section above says what is built.
 
 - **Identity** — version profiles when diet, exclusions, city or destination change. Keep sessions and tokens separately revocable. Index token digest uniquely.
 - **Catalog** — preserve dataset IDs. Check price, spice and prep bounds. Index city and availability, trigram name search and tagged exclusions. Store cleaned text and flags separately from restricted raw input.
@@ -183,6 +238,19 @@ sequenceDiagram
 3. Reprice using authoritative rows. Check hours policy, diet, exclusions, explicit limits, quote digest, approval stage and high-value acknowledgement. Return `CART_CHANGED` or `PREVIEW_EXPIRED` with a re-preview action when appropriate.
 4. Insert the order, mark the quote used, close the cart, save the initial timeline event and enqueue its stream change in **one commit**. Issue no network calls inside the transaction.
 5. Return the committed ID. If the response is lost, retry the same quote. Two different valid previews for a single cart must still yield one order because the first transaction closes that cart. For add/edit commands use owner-scoped idempotency keys and expected versions where available. Without a retry key, reread before retrying a non-idempotent add.
+
+## Key trade-offs
+
+| Decision | Why | What it costs |
+|---|---|---|
+| **The model never gets tools.** It only turns a message into a structured search; code chooses and calls the tools. | An injected listing or a confused model can't add, change or place anything. Every guardrail is ordinary, testable code. This is the dual-LLM idea from [CaMeL](https://arxiv.org/abs/2503.18813). | Genie is less free-form than a tool-calling agent, and unusual requests fall back to a clarifying question. |
+| **Rules first, model optional.** Deterministic parsing answers when no key is set or the provider fails. | The demo and the hidden tests never depend on a third party being up. Evaluations are reproducible at zero cost. | Rules alone read 11 of 30 messy messages; the model reads 30 of 30. |
+| **One FastAPI process for REST, MCP, chat and the order ticker.** | One deployable unit, one transaction model, no queue to run. Genie reaches MCP through the same HTTP endpoint outside agents use, so both paths are tested together. | Scaling out needs the ticker moved to a single leader first. Rate limits are kept in process memory. |
+| **The catalog lives in memory, not in PostgreSQL.** | The v1 dataset is read-only and small, so search is fast and needs no index tuning. | Dish IDs can't be foreign keys; the application validates them. |
+| **Stateless Streamable HTTP MCP.** | Any client can call any instance, retries are safe, and there is no session to lose. | Client capabilities such as elicitation are remembered on the token instead of the MCP session. |
+| **Owner approval only for personal tokens.** Eval tokens keep the agent's second acknowledgement. | Real accounts get proof that a person approved; the brief's automated flow still works for sandbox users, who can't reach a real account. | A sandbox agent can approve its own high-value test order, by design. |
+| **Static Next.js export behind Caddy.** | No Node server in production; FastAPI is the only application server and owns every cookie and write. | No server-side rendering of personal pages. They load after mount, behind a short skeleton. |
+| **Simulated payment and delivery.** | Lets the whole order life cycle be tested and tracked without a payment provider. | No refunds or payment failures to model beyond cancellation. |
 
 ## Tracking, events and degradation
 
