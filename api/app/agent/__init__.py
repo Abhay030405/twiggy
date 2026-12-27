@@ -562,6 +562,16 @@ async def chat(app, token, turn, emit=lambda *_: None, lease=None, checkpoint=No
                 text,
             ):
                 qty = number(m[1])
+            # "order 12 kadai paneer", "get 3 x dosa": a count right after the verb.
+            # A larger number there is more likely a price, so leave it alone.
+            elif (
+                m := re.search(
+                    rf"\b(?:order|add|get|send|want)\s+{COUNT}\b(?!\s*(?:rs|₹|rupees?)\b)",
+                    text,
+                )
+                or re.search(rf"\b{COUNT}\s*(?:x|×|plates?)\s", text)
+            ) and 1 <= number(m[1]) <= 20:
+                qty = number(m[1])
             if not 1 <= qty <= 20:
                 return reply("How many portions, between 1 and 20?", "clarify")
             found = await call(

@@ -346,6 +346,22 @@ def test_quantity_edits(user, text, quantity):
     assert chat(text)["quote"]["lines"][0]["quantity"] == quantity
 
 
+@pytest.mark.parametrize(
+    "text,quantity",
+    [
+        ("order 12 kadai paneer", 12),
+        ("get 3 x masala dosa", 3),
+        ("2 plates veg biryani", 2),
+        ("order 300 rs ka dosa", 1),
+    ],
+)
+def test_count_before_a_longer_dish_name(user, text, quantity):
+    _, _, chat = user()
+    r = chat(text)
+    assert r["action"] == "preview", r
+    assert r["quote"]["lines"][0]["quantity"] == quantity
+
+
 def test_do_is_a_number_before_a_dish_and_a_verb_elsewhere(user):
     _, _, chat = user()
     r = chat("do dosa")
