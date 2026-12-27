@@ -54,7 +54,9 @@ When the request leaves the dish, location or quantity unresolved, ask a single 
 
 ## Offline recording
 
-The captioned demo runs for 2 minutes and 12 seconds and is saved locally as `evals/results/Twiggy-Day2.mp4`. It shows a listing flagged for an instruction, a separate peanut refusal, the security history, a shared bag update to ₹2,024, both approvals, tracking and revocation. The final check confirms the revoked token receives HTTP 401.
+The submission video is [`docs/media/twiggy-demo.mp4`](media/twiggy-demo.mp4) (2 minutes, narrated with Microsoft's Prabhat neural voice). It was recorded in Chrome against the local stack with the model turned off, so every answer comes from the rules engine. Loading waits are cut out, and the assistant token on screen is masked.
+
+The older captioned demo runs for 2 minutes and 12 seconds and is saved locally as `evals/results/Twiggy-Day2.mp4`. It shows a listing flagged for an instruction, a separate peanut refusal, the security history, a shared bag update to ₹2,024, both approvals, tracking and revocation. The final check confirms the revoked token receives HTTP 401.
 
 [The recording script](../web/scripts/demo.cjs) runs against an isolated Caddy test stack at `http://127.0.0.1:8082` with simulated data and providers disabled. It uses a scripted browser transcript and a separate HTTP MCP caller. It renders selected fields from actual MCP responses on a demonstration slide. It blocks external map requests. The [demo override](../scripts/compose.demo.yaml) reuses the local checks image, serves the current static export and runs PostgreSQL on temporary storage. Start from the repository root with the imported dataset, a local `twiggy-dev-checks:latest` image from the regular checks, cached PostgreSQL and Caddy images, installed web dependencies, Playwright Chromium and FFmpeg with subtitles support. Keep the separate Compose project name and target only the services shown.
 

@@ -4,6 +4,10 @@
 
 **Live app:** LIVE_URL_HERE · **MCP endpoint:** `LIVE_URL_HERE/mcp` · [Demo walkthrough](docs/WALKTHROUGH.md) · [Architecture](ARCHITECTURE.md) · [Measured results](EVAL_LOG.md) · [Threat model](docs/SECURITY.md)
 
+[![Watch the 2-minute demo](docs/media/twiggy-demo-poster.jpg)](docs/media/twiggy-demo.mp4)
+
+**[Watch the demo (2:00, MP4)](docs/media/twiggy-demo.mp4):** Browse and group orders, a Hinglish search with live tool calls, a ₹2,208 order that needs a second yes above ₹2,000, live tracking, scoped assistant tokens, the tamper-evident history, a peanut refusal and the evaluation results. Loading waits are cut out.
+
 Payments are simulated: placing an order counts as paid and cancelling counts as refunded. No real orders or payments leave the system.
 
 ## Where Twiggy leads
