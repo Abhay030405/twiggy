@@ -27,5 +27,6 @@ COPY api/alembic.ini .
 COPY --from=web /srv/out/ /srv/site/
 COPY deploy/render/Caddyfile /etc/caddy/Caddyfile
 COPY deploy/render/start.sh /usr/local/bin/twiggy-start
-USER 10001:10001
+# Starts as root only to copy the root-only Secret Files; start.sh then
+# drops to UID 10001 for migrations, FastAPI and Caddy.
 CMD ["bash", "/usr/local/bin/twiggy-start"]
