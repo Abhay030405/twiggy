@@ -1,0 +1,45 @@
+# Render Blueprint: one Docker web service and a private PostgreSQL 16.
+# Values marked sync: false are entered in the Render Dashboard, never here.
+# The catalog (restaurants.json, dishes.json) is uploaded as two Secret Files
+# on the web service; Render mounts them in /etc/secrets.
+services:
+  - type: web
+    name: twiggy-genie
+    runtime: docker
+    # Starter ($7/month) never sleeps, so judges' agents don't hit a cold start.
+    plan: starter
+    region: singapore
+    dockerfilePath: ./deploy/render/Dockerfile
+    dockerContext: .
+    healthCheckPath: /readyz
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: twiggy-db
+          property: connectionString
+      - key: TWIGGY_MANAGED_DB
+        value: "1"
+      - key: DATA_DIR
+        value: /etc/secrets
+      - key: LLM_BASE_URL
+        value: https://gateway.truefoundry.ai
+      - key: LLM_MODEL
+        value: tfy-managed/claude-sonnet-5-5
+      - key: PROVIDER_KEY
+        sync: false
+      - key: SARVAM_API_KEY
+        sync: false
+      - key: SIM_SPEED
+        value: "1"
+      - key: ENFORCE_HOURS
+        value: "false"
+
+databases:
+  - name: twiggy-db
+    # Basic 256 MB ($6/month): it doesn't expire like the free plan, and data is kept.
+    plan: basic-256mb
+    region: singapore
+    postgresMajorVersion: "16"
+    databaseName: twiggy
+    user: twiggy
+    ipAllowList: []

@@ -54,7 +54,15 @@ def database_url():
         raise RuntimeError(
             "PostgreSQL configuration missing. Start with docker compose up --build."
         )
-    if url.drivername != "postgresql+psycopg" or url.host not in {"db", "test-db"}:
+    # A hosted deployment (Render) opts in to its managed database explicitly.
+    # Without the flag only the Compose services are accepted, so a stray
+    # DATABASE_URL can never point local tests at someone else's database.
+    managed = os.getenv("TWIGGY_MANAGED_DB") == "1"
+    if managed and url.drivername in {"postgres", "postgresql"}:
+        url = url.set(drivername="postgresql+psycopg")
+    if url.drivername != "postgresql+psycopg" or not (
+        url.host in {"db", "test-db"} or (managed and url.host)
+    ):
         raise RuntimeError("Twiggy requires the PostgreSQL service in Docker Compose.")
     return url
 

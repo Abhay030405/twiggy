@@ -44,6 +44,19 @@ Before enabling the hosted model, replace any previously shared key and set a mo
 
 Serve over HTTPS outside localhost. The browser asks before sending recordings or replies to Sarvam. Credentials stay inside FastAPI. Raw audio goes to `POST /api/voice/transcribe`, with a 20-second browser cutoff and 2 MiB server limit. `POST /api/voice/speak` takes a reply and language. Audio is transient. Check provider availability with a fresh key before a live demo. The offline browser test uses generated audio and simulated responses.
 
+## Render deployment
+
+The submission runs on Render from [render.yaml](../render.yaml): one Docker web service, `twiggy-genie` (Starter, $7 a month, never sleeps), and a private PostgreSQL 16, `twiggy-db` (Basic 256 MB, $6 a month). [deploy/render/Dockerfile](../deploy/render/Dockerfile) builds the static site and the API into one image. Caddy listens on Render's `$PORT`, serves the site and forwards `/api`, `/mcp`, `/healthz` and `/readyz` to FastAPI on `127.0.0.1:8000`, the same routing as [deploy/Caddyfile](../deploy/Caddyfile). The start script runs `alembic upgrade head` before both processes start, and the container exits if either stops.
+
+The app accepts a database outside Docker Compose only when `TWIGGY_MANAGED_DB=1`, which the Blueprint sets. It also converts Render's `postgresql://` URL to the psycopg driver. Without the flag, a stray `DATABASE_URL` can't point the app or the tests at another database. `PUBLIC_HOST` defaults to Render's `RENDER_EXTERNAL_HOSTNAME`, so cookies are marked secure and MCP accepts the public hostname.
+
+1. Validate with `render blueprints validate render.yaml`. In the Render Dashboard, create a Blueprint from this repository and review both plans before applying it.
+2. When the Dashboard asks, enter `PROVIDER_KEY` (the TrueFoundry key) and optionally `SARVAM_API_KEY`. Leave `PROVIDER_KEY` empty to run Genie on the rules alone.
+3. On `twiggy-genie`, add the catalog as two Secret Files named `restaurants.json` and `dishes.json`. Render mounts them in `/etc/secrets`, which `DATA_DIR` points to. The catalog stays out of git.
+4. Check `https://<service>.onrender.com/readyz`, then run step 7 below against that address.
+
+Caddy reads the caller's address from the right of `X-Forwarded-For`, trusting only private ranges, so rate limits apply per caller behind Render's proxy.
+
 ## First release on an always-on host
 
 1. Verify an approved VM, storage budget, clock synchronization and DNS. Allow public TCP 80/443, restrict SSH to administrators and keep the database private. Use a separate staging host or isolated project, volume, credentials and hostname.

@@ -85,7 +85,7 @@ Copy [.env.example](.env.example) to `.env`. Everything is optional for local us
 | `SARVAM_API_KEY` | Optional Saaras speech-to-text and Bulbul playback. The site asks before sending audio |
 | `WEATHER_ENABLED`, `SIM_SPEED`, `ENFORCE_HOURS` | Weather-aware suggestions, delivery simulation speed, kitchen opening hours |
 
-For production, [deploy/.env.example](deploy/.env.example) adds `PUBLIC_HOST` and image names. Keys are mounted as files from `deploy/secrets/`, never set in the file. See [OPERATIONS.md](docs/OPERATIONS.md).
+The hosted copy runs on Render from [render.yaml](render.yaml), where `TWIGGY_MANAGED_DB=1` lets the app use Render's managed PostgreSQL; see [OPERATIONS.md](docs/OPERATIONS.md#render-deployment). For a self-hosted release, [deploy/.env.example](deploy/.env.example) adds `PUBLIC_HOST` and image names. Keys are mounted as files from `deploy/secrets/`, never set in the file. See [OPERATIONS.md](docs/OPERATIONS.md).
 
 ## Try an order
 

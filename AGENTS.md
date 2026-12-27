@@ -20,7 +20,7 @@ These instructions apply across the repository.
 
 ## Respect the architecture
 
-- Use Docker Compose PostgreSQL exclusively. Keep the application on `db` and run tests and evaluations on `test-db` via `docker compose --profile test run --rm --build checks`. Keep both databases private and use Alembic for schema changes.
+- Use Docker Compose PostgreSQL for development and checks. The Render deployment is the one exception: it uses Render's managed PostgreSQL through `TWIGGY_MANAGED_DB=1` (see `render.yaml`). Keep the application on `db` and run tests and evaluations on `test-db` via `docker compose --profile test run --rm --build checks`. Keep both databases private and use Alembic for schema changes.
 
 - Use **Next.js App Router and TypeScript** in `web/`. Keep pages in `web/src/app/` and interactive features in Client Components. Use the documented static export and same-origin FastAPI endpoints.
 - Keep REST, MCP, authentication, SSE and agent orchestration in **FastAPI**. Both adapters call the same commerce services. Genie uses the HTTP MCP client. PostgreSQL owns durable state and Alembic manages schema changes.
