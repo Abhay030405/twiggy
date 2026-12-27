@@ -52,7 +52,7 @@ The app accepts a database outside Docker Compose only when `TWIGGY_MANAGED_DB=1
 
 1. Validate with `render blueprints validate render.yaml`. In the Render Dashboard, create a Blueprint from this repository and review both plans before applying it.
 2. When the Dashboard asks, enter `PROVIDER_KEY` (the TrueFoundry key) and optionally `SARVAM_API_KEY`. Leave `PROVIDER_KEY` empty to run Genie on the rules alone.
-3. On `twiggy-genie`, add the catalog as two Secret Files named `restaurants.json` and `dishes.json`. Render mounts them in `/etc/secrets`, which `DATA_DIR` points to. The catalog stays out of git.
+3. On `twiggy-genie`, add the catalog as Secret Files: `restaurants.json` as it is, and `dishes.json` as `dishes.json.gz.b64`, because Render limits each file to 500 KiB. Make it with `gzip -9 -c data/dishes.json | base64 -w 0 > dishes.json.gz.b64`. Render mounts them root-only in `/etc/secrets`; the start script copies and unpacks them for UID 10001. The catalog stays out of git.
 4. Check `https://<service>.onrender.com/readyz`, then run step 7 below against that address.
 
 Caddy reads the caller's address from the right of `X-Forwarded-For`, trusting only private ranges, so rate limits apply per caller behind Render's proxy.
