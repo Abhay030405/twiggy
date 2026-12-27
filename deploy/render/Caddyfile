@@ -2,8 +2,7 @@
 	admin off
 	servers {
 		# Render's proxy sits in front. Read the caller's address from the
-		# right of X-Forwarded-For so rate limits apply per caller and a
-		# client can't pick its own address.
+		# right of X-Forwarded-For so a client can't pick its own address.
 		trusted_proxies static private_ranges
 		trusted_proxies_strict
 	}
@@ -14,6 +13,20 @@
 		X-Content-Type-Options nosniff
 		Referrer-Policy same-origin
 		X-Frame-Options DENY
+	}
+
+	# Render's public hostnames sit behind Cloudflare, whose edge address is
+	# what X-Forwarded-For ends with. Cloudflare sets CF-Connecting-IP to the
+	# real caller and overwrites any value a client sends, so rate limits use
+	# it when present.
+	@backend_cf {
+		path /api /api/* /mcp /mcp/* /healthz /readyz
+		header CF-Connecting-IP *
+	}
+	handle @backend_cf {
+		reverse_proxy 127.0.0.1:8000 {
+			header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+		}
 	}
 
 	@backend path /api /api/* /mcp /mcp/* /healthz /readyz

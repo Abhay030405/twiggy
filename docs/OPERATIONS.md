@@ -55,7 +55,7 @@ The app accepts a database outside Docker Compose only when `TWIGGY_MANAGED_DB=1
 3. On `twiggy-genie`, add the catalog as Secret Files: `restaurants.json` as it is, and `dishes.json` as `dishes.json.gz.b64`, because Render limits each file to 500 KiB. Make it with `gzip -9 -c data/dishes.json | base64 -w 0 > dishes.json.gz.b64`. Render mounts them root-only in `/etc/secrets`; the start script copies and unpacks them for UID 10001. The catalog stays out of git.
 4. Check `https://<service>.onrender.com/readyz`, then run step 7 below against that address.
 
-Caddy reads the caller's address from the right of `X-Forwarded-For`, trusting only private ranges, so rate limits apply per caller behind Render's proxy.
+Render's public hostnames sit behind Cloudflare, so Caddy passes Cloudflare's `CF-Connecting-IP` to FastAPI as the caller's address; Cloudflare overwrites any value a client sends. Without that header it reads the address from the right of `X-Forwarded-For`, trusting only private ranges. Either way rate limits apply per caller.
 
 ## First release on an always-on host
 
