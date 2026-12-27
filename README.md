@@ -4,9 +4,9 @@
 
 **Live app:** https://twiggy-genie-c2do.onrender.com · **MCP endpoint:** `https://twiggy-genie-c2do.onrender.com/mcp` · [Demo walkthrough](docs/WALKTHROUGH.md) · [Architecture](ARCHITECTURE.md) · [Measured results](EVAL_LOG.md) · [Threat model](docs/SECURITY.md)
 
-[![Watch the 2-minute demo](docs/media/twiggy-demo-poster.jpg)](docs/media/twiggy-demo.mp4)
+[![Watch the demo](docs/media/twiggy-demo-poster.jpg)](docs/media/twiggy-demo.mp4)
 
-**[Watch the demo (2:00, MP4)](docs/media/twiggy-demo.mp4):** Browse and group orders, a Hinglish search with live tool calls, a ₹2,208 order that needs a second yes above ₹2,000, live tracking, scoped assistant tokens, the tamper-evident history, a peanut refusal and the evaluation results. Loading waits are cut out.
+**[Watch the demo (2:51, MP4)](docs/media/twiggy-demo.mp4):** Browse and group orders, a Hinglish search with live tool calls, a ₹2,208 order that needs a second yes above ₹2,000, live tracking, scoped assistant tokens, the tamper-evident history, a peanut refusal and the evaluation results. The last minute shows a real Claude session on the live MCP endpoint: a full order, track and cancel, then the server refusing a ₹4,090 order without a second yes and blocking a peanut dish. Loading waits are cut out.
 
 Payments are simulated: placing an order counts as paid and cancelling counts as refunded. No real orders or payments leave the system.
 
@@ -229,6 +229,7 @@ Food photos are in `web/public/photos/` with their [credits](web/public/photos/C
 | 23 Dec | Research on how the hidden tests judge MCP servers; Day 1 security (owner approval, Unicode hardening, spending limits); Day 2 (security log, scoped tokens, prompts and resources, injection screening, rate limits, voice) | 258 backend tests, MCP rehearsal 153/153, safety 33/33, 9 browser suites |
 | 27 Dec | Submission README, architecture data model and trade-offs, demo logins | Seed script run twice against the local stack; links checked |
 | 27 Dec | Render deployment: one image, managed PostgreSQL, compressed catalog secret, per-caller rate limits behind Cloudflare; narrated demo video | Render image run locally with root-only secrets; live site passed the eval token, all 8 MCP tools, checkout and cancel |
+| 27 Dec | Claude over the live MCP endpoint, added to the demo video | Claude Code with an eval token: order, track and cancel completed; ₹4,090 order refused with CONFIRM_AGAIN; peanut dish refused with BLOCKED |
 
 **At runtime.** Genie can use one model call per message, only to turn the text into a structured search (dish, diet, exclusions, budget). The model gets the message and a JSON schema, nothing else: no tools, no cart, no tokens and no ability to place orders. Measured on 21 December with Claude Sonnet 5.5: about 1.3 s and $0.004 a message. Sarvam speech is opt-in per browser. Without either key the app runs entirely on deterministic code.
 

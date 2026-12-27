@@ -54,7 +54,7 @@ When the request leaves the dish, location or quantity unresolved, ask a single 
 
 ## Offline recording
 
-The submission video is [`docs/media/twiggy-demo.mp4`](media/twiggy-demo.mp4) (2 minutes, narrated with Microsoft's Prabhat neural voice). It was recorded in Chrome against the local stack with the model turned off, so every answer comes from the rules engine. Loading waits are cut out, and the assistant token on screen is masked.
+The submission video is [`docs/media/twiggy-demo.mp4`](media/twiggy-demo.mp4) (2 minutes 51 seconds, narrated with Microsoft's Prabhat neural voice). The first two minutes were recorded in Chrome against the local stack with the model turned off, so every answer comes from the rules engine. Loading waits are cut out, and the assistant token on screen is masked. The last minute replays a real Claude Code session against the live endpoint `https://twiggy-genie-c2do.onrender.com/mcp`, using a token from `POST /api/eval/token`: the tool calls and server replies shown are the ones that session received.
 
 The older captioned demo runs for 2 minutes and 12 seconds and is saved locally as `evals/results/Twiggy-Day2.mp4`. It shows a listing flagged for an instruction, a separate peanut refusal, the security history, a shared bag update to ₹2,024, both approvals, tracking and revocation. The final check confirms the revoked token receives HTTP 401.
 
