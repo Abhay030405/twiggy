@@ -2,7 +2,7 @@
 
 **An AI food-ordering assistant that an outside agent can't trick into ordering the wrong thing.** Twiggy is a commerce API, a Streamable HTTP MCP server and a chat assistant (Genie) over the Twiggy Genie v1 catalog. Every rule that protects the customer (allergens, diet, budget, the ₹2,000 second confirmation, injected restaurant text) is enforced in server code, so it holds for Genie, for Claude or Cursor, and for the organisers' own agent.
 
-**Live app:** LIVE_URL_HERE · **MCP endpoint:** `LIVE_URL_HERE/mcp` · [Demo walkthrough](docs/WALKTHROUGH.md) · [Architecture](ARCHITECTURE.md) · [Measured results](EVAL_LOG.md) · [Threat model](docs/SECURITY.md)
+**Live app:** https://twiggy-genie-c2do.onrender.com · **MCP endpoint:** `https://twiggy-genie-c2do.onrender.com/mcp` · [Demo walkthrough](docs/WALKTHROUGH.md) · [Architecture](ARCHITECTURE.md) · [Measured results](EVAL_LOG.md) · [Threat model](docs/SECURITY.md)
 
 [![Watch the 2-minute demo](docs/media/twiggy-demo-poster.jpg)](docs/media/twiggy-demo.mp4)
 
@@ -36,7 +36,7 @@ Each has a Bengaluru address and confirmed allergies, so it can order straight a
 For MCP and API testing, get a fresh sandbox identity instead. No account is needed, and the token expires after 24 hours:
 
 ```powershell
-curl.exe -sS -X POST LIVE_URL_HERE/api/eval/token -H "Content-Type: application/json" -d "{\"city\":\"Bengaluru\",\"diet\":\"veg\",\"allergens\":[\"peanut\"],\"budget\":500}"
+curl.exe -sS -X POST https://twiggy-genie-c2do.onrender.com/api/eval/token -H "Content-Type: application/json" -d "{\"city\":\"Bengaluru\",\"diet\":\"veg\",\"allergens\":[\"peanut\"],\"budget\":500}"
 ```
 
 Then try:
@@ -54,7 +54,7 @@ For Claude Desktop, replace the placeholder locally using a short-lived test cre
   "mcpServers": {
     "twiggy": {
       "command": "npx",
-      "args": ["-y", "mcp-remote", "http://127.0.0.1:8080/mcp", "--allow-http", "--header", "Authorization:${AUTH_HEADER}"],
+      "args": ["-y", "mcp-remote", "https://twiggy-genie-c2do.onrender.com/mcp", "--header", "Authorization:${AUTH_HEADER}"],
       "env": { "AUTH_HEADER": "Bearer <private-test-token>" }
     }
   }
@@ -228,6 +228,7 @@ Food photos are in `web/public/photos/` with their [credits](web/public/photos/C
 | 21–22 Dec | Visual redesign (design mock-up first, then implementation), sign-in and setup screens, MapLibre maps | Chromium suites at desktop, tablet and phone widths |
 | 23 Dec | Research on how the hidden tests judge MCP servers; Day 1 security (owner approval, Unicode hardening, spending limits); Day 2 (security log, scoped tokens, prompts and resources, injection screening, rate limits, voice) | 258 backend tests, MCP rehearsal 153/153, safety 33/33, 9 browser suites |
 | 27 Dec | Submission README, architecture data model and trade-offs, demo logins | Seed script run twice against the local stack; links checked |
+| 27 Dec | Render deployment: one image, managed PostgreSQL, compressed catalog secret, per-caller rate limits behind Cloudflare; narrated demo video | Render image run locally with root-only secrets; live site passed the eval token, all 8 MCP tools, checkout and cancel |
 
 **At runtime.** Genie can use one model call per message, only to turn the text into a structured search (dish, diet, exclusions, budget). The model gets the message and a JSON schema, nothing else: no tools, no cart, no tokens and no ability to place orders. Measured on 21 December with Claude Sonnet 5.5: about 1.3 s and $0.004 a message. Sarvam speech is opt-in per browser. Without either key the app runs entirely on deterministic code.
 
